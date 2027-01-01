@@ -42,19 +42,21 @@ private val ObsidianPalette = SignalPalette(
     isDark = true
 )
 
+private val LightCardBorder = Color(0x2E0F172A) // Crisp ~18% slate border on pure white
+
 private val PureWhitePalette = SignalPalette(
     background = SignalColors.LightBg,
-    glassSurface = SignalColors.LightGlassSurface.copy(alpha = 0.92f),
-    glassElevated = SignalColors.LightGlassElevated,
-    border = SignalColors.LightBorder,
-    specularTop = SignalColors.LightSpecularTop,
-    specularBottom = SignalColors.LightSpecularBottom,
+    glassSurface = Color(0xFFFFFFFF),
+    glassElevated = Color(0xFFF6F7F9),
+    border = LightCardBorder,
+    specularTop = LightCardBorder,
+    specularBottom = Color(0x240F172A),
     textPrimary = SignalColors.LightTextPrimary,
     textSecondary = SignalColors.LightTextSecondary,
     textMuted = SignalColors.LightTextMuted,
     accent = SignalColors.PureBlack,
     onAccent = SignalColors.PureWhite,
-    subtleFill = Color(0xFF000000).copy(alpha = 0.05f),
+    subtleFill = Color(0xFF000000).copy(alpha = 0.06f),
     isDark = false
 )
 
@@ -82,11 +84,11 @@ private val LightMaterialScheme = lightColorScheme(
     onPrimary = SignalColors.PureWhite,
     background = SignalColors.LightBg,
     onBackground = SignalColors.LightTextPrimary,
-    surface = SignalColors.LightGlassSurface,
+    surface = Color(0xFFFFFFFF),
     onSurface = SignalColors.LightTextPrimary,
-    surfaceVariant = Color(0xFFE4E4E7),
+    surfaceVariant = Color(0xFFF6F7F9),
     onSurfaceVariant = SignalColors.LightTextSecondary,
-    outline = SignalColors.LightBorder
+    outline = LightCardBorder
 )
 
 @Composable
