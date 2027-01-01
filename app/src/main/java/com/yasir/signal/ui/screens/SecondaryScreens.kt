@@ -15,11 +15,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -33,6 +36,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -90,6 +94,30 @@ fun formatRelativeTime(timestamp: Long): String {
     }
 }
 
+private fun formatSourceSubtitle(source: FeedSourceEntity): String {
+    val platform = when (source.type.uppercase()) {
+        "YOUTUBE" -> "YouTube"
+        "X", "X_MENTOR" -> "X"
+        else -> "RSS"
+    }
+    val categoryLabel = SignalCategory.entries
+        .firstOrNull { it.name == source.category }
+        ?.label ?: source.category
+    val handle = if (platform == "X" && !source.identifier.startsWith("@")) {
+        "@${source.identifier}"
+    } else {
+        source.identifier
+    }
+    return "$platform • $handle • $categoryLabel"
+}
+
+private fun extractDisplayName(savedGreeting: String): String {
+    return savedGreeting
+        .replace(Regex("^(Good\\s+(morning|afternoon|evening)[,\\s]*)", RegexOption.IGNORE_CASE), "")
+        .trim()
+        .ifBlank { "Yasir" }
+}
+
 @Composable
 fun IntelFeedScreen(
     entries: List<FeedEntryEntity>,
@@ -100,6 +128,7 @@ fun IntelFeedScreen(
     val colors = SignalTheme.colors
     val view = LocalView.current
     val context = LocalContext.current
+    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     var selectedCategory by remember { mutableStateOf(SignalCategory.All) }
 
     val filtered = remember(entries, selectedCategory) {
@@ -111,7 +140,7 @@ fun IntelFeedScreen(
         modifier = modifier
             .fillMaxSize()
             .statusBarsPadding(),
-        contentPadding = PaddingValues(top = 18.dp, bottom = 116.dp),
+        contentPadding = PaddingValues(top = 18.dp, bottom = 108.dp + navBarBottom),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         item {
@@ -253,13 +282,13 @@ fun IntelCard(
         item.url.contains("youtube.com", ignoreCase = true) ||
             item.url.contains("youtu.be", ignoreCase = true)
     }
+    val hasDescription = item.preview.isNotBlank()
 
-    // Tapping AI & Trading cards expands in-app without leaving; tapping YouTube cards opens video
     GlassCard(
         modifier = modifier,
         contentPadding = PaddingValues(16.dp),
         onClick = {
-            if (isYouTube) onOpenExternal() else onToggleExpand()
+            if (isYouTube || !hasDescription) onOpenExternal() else onToggleExpand()
         }
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -305,50 +334,77 @@ fun IntelCard(
                 }
             }
 
-            // Smoothly animated in-app full-content expansion
-            AnimatedContent(
-                targetState = expanded,
-                label = "intelCardExpand"
-            ) { isExpanded ->
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = item.preview,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.textSecondary,
-                        maxLines = if (isExpanded) Int.MAX_VALUE else maxLines,
-                        overflow = TextOverflow.Ellipsis
-                    )
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
+            if (hasDescription) {
+                AnimatedContent(
+                    targetState = expanded,
+                    label = "intelCardExpand"
+                ) { isExpanded ->
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
-                            text = if (isExpanded) "Show less" else "Read more",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = colors.accent,
-                            modifier = Modifier.clickable {
-                                view.signalHapticTick()
-                                onToggleExpand()
-                            }
+                            text = item.preview,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.textSecondary,
+                            maxLines = if (isExpanded) Int.MAX_VALUE else maxLines,
+                            overflow = TextOverflow.Ellipsis
                         )
 
-                        if (isYouTube) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
                             Text(
-                                text = "Watch video →",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = colors.textMuted,
+                                text = if (isExpanded) "Show less" else "Read more",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = colors.accent,
                                 modifier = Modifier.clickable {
                                     view.signalHapticTick()
-                                    onOpenExternal()
+                                    onToggleExpand()
                                 }
                             )
+
+                            if (isYouTube) {
+                                WatchVideoLink(
+                                    onClick = {
+                                        view.signalHapticTick()
+                                        onOpenExternal()
+                                    }
+                                )
+                            }
                         }
                     }
                 }
+            } else if (isYouTube) {
+                WatchVideoLink(
+                    onClick = {
+                        view.signalHapticTick()
+                        onOpenExternal()
+                    }
+                )
             }
         }
+    }
+}
+
+@Composable
+private fun WatchVideoLink(onClick: () -> Unit) {
+    val colors = SignalTheme.colors
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        modifier = Modifier.clickable(onClick = onClick)
+    ) {
+        Text(
+            text = "Watch video",
+            style = MaterialTheme.typography.labelSmall,
+            color = colors.accent
+        )
+        Icon(
+            imageVector = Icons.Rounded.PlayArrow,
+            contentDescription = "Watch video",
+            tint = colors.accent,
+            modifier = Modifier.size(16.dp)
+        )
     }
 }
 
@@ -368,8 +424,9 @@ fun ControlRoomScreen(
 ) {
     val colors = SignalTheme.colors
     val view = LocalView.current
+    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     var showAddSourceSheet by remember { mutableStateOf(false) }
-    var greetingDraft by remember(prefs.greeting) { mutableStateOf(prefs.greeting) }
+    var nameDraft by remember(prefs.greeting) { mutableStateOf(extractDisplayName(prefs.greeting)) }
 
     val formattedTime = remember(prefs.wakeHour, prefs.wakeMinute) {
         val amPm = if (prefs.wakeHour >= 12) "PM" else "AM"
@@ -385,7 +442,7 @@ fun ControlRoomScreen(
         modifier = modifier
             .fillMaxSize()
             .statusBarsPadding(),
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 116.dp),
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 108.dp + navBarBottom),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         item {
@@ -412,7 +469,10 @@ fun ControlRoomScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
                         Text("APPEARANCE", style = MaterialTheme.typography.labelSmall, color = colors.textMuted)
                         Text(
                             text = if (prefs.isDarkTheme) "Obsidian Dark" else "Pure White",
@@ -434,11 +494,18 @@ fun ControlRoomScreen(
             GlassCard(modifier = Modifier.fillMaxWidth(), onClick = onCycleWakeTime) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("MORNING WAKE-UP BRIEF (TAP TO ADJUST)", style = MaterialTheme.typography.labelSmall, color = colors.textMuted)
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = "MORNING WAKE-UP BRIEF (TAP TO ADJUST)",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.textMuted
+                        )
                         Text(formattedTime, style = MaterialTheme.typography.headlineSmall, color = colors.textPrimary)
                     }
                     Switch(
@@ -458,11 +525,11 @@ fun ControlRoomScreen(
             }
         }
 
-        // Greeting Customization
+        // Name Customization (time-of-day salutation is automatic)
         item {
             GlassCard(modifier = Modifier.fillMaxWidth()) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("MORNING GREETING", style = MaterialTheme.typography.labelSmall, color = colors.textMuted)
+                    Text("YOUR NAME", style = MaterialTheme.typography.labelSmall, color = colors.textMuted)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -474,9 +541,12 @@ fun ControlRoomScreen(
                                 .glassSurface(shape = RoundedCornerShape(14.dp))
                                 .padding(horizontal = 14.dp, vertical = 12.dp)
                         ) {
+                            if (nameDraft.isEmpty()) {
+                                Text("Enter your name", style = MaterialTheme.typography.bodyMedium, color = colors.textMuted)
+                            }
                             BasicTextField(
-                                value = greetingDraft,
-                                onValueChange = { greetingDraft = it },
+                                value = nameDraft,
+                                onValueChange = { nameDraft = it },
                                 textStyle = MaterialTheme.typography.bodyMedium.copy(color = colors.textPrimary),
                                 cursorBrush = SolidColor(colors.accent),
                                 singleLine = true,
@@ -489,7 +559,7 @@ fun ControlRoomScreen(
                                 .background(colors.accent)
                                 .clickable {
                                     view.signalHapticTick()
-                                    onUpdateGreeting(greetingDraft)
+                                    onUpdateGreeting(nameDraft.trim())
                                 }
                                 .padding(horizontal = 14.dp, vertical = 12.dp)
                         ) {
@@ -529,13 +599,13 @@ fun ControlRoomScreen(
             GlassCard(modifier = Modifier.fillMaxWidth()) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(source.name, style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
                         Text(
-                            text = "${source.type} • ${source.identifier}",
+                            text = formatSourceSubtitle(source),
                             style = MaterialTheme.typography.bodySmall,
                             color = colors.textMuted,
                             maxLines = 1,
@@ -587,9 +657,11 @@ private fun AddSourceSheet(
     val colors = SignalTheme.colors
     var name by remember { mutableStateOf("") }
     var identifier by remember { mutableStateOf("") }
-    var type by remember { mutableStateOf("RSS") }
+    var type by remember { mutableStateOf("X") }
     var category by remember { mutableStateOf(SignalCategory.AiTech) }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    val platforms = listOf("X" to "X", "YOUTUBE" to "YouTube", "RSS" to "RSS")
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -609,17 +681,17 @@ private fun AddSourceSheet(
             Text("ADD INTEL SOURCE", style = MaterialTheme.typography.labelSmall, color = colors.textMuted)
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("RSS", "YOUTUBE", "X_MENTOR").forEach { option ->
-                    val active = type == option
+                platforms.forEach { (value, label) ->
+                    val active = type == value
                     Box(
                         modifier = Modifier
                             .clip(CircleShape)
                             .background(if (active) colors.accent else colors.subtleFill)
-                            .clickable { type = option }
+                            .clickable { type = value }
                             .padding(horizontal = 14.dp, vertical = 8.dp)
                     ) {
                         Text(
-                            text = option.replace("_", " "),
+                            text = label,
                             style = MaterialTheme.typography.labelSmall,
                             color = if (active) colors.onAccent else colors.textSecondary
                         )
@@ -668,7 +740,7 @@ private fun AddSourceSheet(
 
             val hint = when (type) {
                 "YOUTUBE" -> "Channel ID or @handle (e.g. @TTrades_edu)"
-                "X_MENTOR" -> "X Handle (e.g. karpathy)"
+                "X" -> "X Handle (e.g. OpenAI)"
                 else -> "RSS / Atom URL (https://...)"
             }
             Box(
