@@ -53,33 +53,38 @@ class SignalRepository(context: Context) {
         if (dao.sourceCount() == 0) {
             dao.insertSources(
                 listOf(
-                    // 1. AI & Big Models Updates
-                    FeedSourceEntity("ai_deepmind", "Google DeepMind", "X_MENTOR", "GoogleDeepMind", SignalCategory.AiTech.name),
-                    FeedSourceEntity("ai_gemini", "Gemini", "X_MENTOR", "GeminiApp", SignalCategory.AiTech.name),
-                    FeedSourceEntity("ai_openai", "OpenAI", "X_MENTOR", "OpenAI", SignalCategory.AiTech.name),
-                    FeedSourceEntity("ai_chatgpt", "ChatGPT", "X_MENTOR", "ChatGPTapp", SignalCategory.AiTech.name),
-                    FeedSourceEntity("ai_claude", "Claude", "X_MENTOR", "claudeai", SignalCategory.AiTech.name),
-                    FeedSourceEntity("ai_anthropic", "Anthropic", "X_MENTOR", "AnthropicAI", SignalCategory.AiTech.name),
-                    FeedSourceEntity("ai_grok", "Grok", "X_MENTOR", "grok", SignalCategory.AiTech.name),
-                    FeedSourceEntity("ai_xai", "xAI", "X_MENTOR", "xai", SignalCategory.AiTech.name),
-                    FeedSourceEntity("ai_kimi", "Kimi AI", "X_MENTOR", "Kimi_Moonshot", SignalCategory.AiTech.name),
-                    FeedSourceEntity("ai_deepseek", "DeepSeek", "X_MENTOR", "deepseek_ai", SignalCategory.AiTech.name),
+                    // 1. AI & Tech — Official RSS (always reliable) + X Handles
+                    FeedSourceEntity("ai_rss_openai", "OpenAI News", "RSS", "https://openai.com/news/rss.xml", SignalCategory.AiTech.name),
+                    FeedSourceEntity("ai_rss_deepmind", "Google DeepMind Blog", "RSS", "https://deepmind.google/blog/rss.xml", SignalCategory.AiTech.name),
+                    FeedSourceEntity("ai_rss_google", "Google AI Blog", "RSS", "https://blog.google/technology/ai/rss/", SignalCategory.AiTech.name),
+                    FeedSourceEntity("ai_deepmind", "Google DeepMind", "X", "GoogleDeepMind", SignalCategory.AiTech.name),
+                    FeedSourceEntity("ai_gemini", "Gemini", "X", "GeminiApp", SignalCategory.AiTech.name),
+                    FeedSourceEntity("ai_openai", "OpenAI", "X", "OpenAI", SignalCategory.AiTech.name),
+                    FeedSourceEntity("ai_chatgpt", "ChatGPT", "X", "ChatGPTapp", SignalCategory.AiTech.name),
+                    FeedSourceEntity("ai_claude", "Claude", "X", "claudeai", SignalCategory.AiTech.name),
+                    FeedSourceEntity("ai_anthropic", "Anthropic", "X", "AnthropicAI", SignalCategory.AiTech.name),
+                    FeedSourceEntity("ai_grok", "Grok", "X", "grok", SignalCategory.AiTech.name),
+                    FeedSourceEntity("ai_xai", "xAI", "X", "xai", SignalCategory.AiTech.name),
+                    FeedSourceEntity("ai_kimi", "Kimi AI", "X", "Kimi_Moonshot", SignalCategory.AiTech.name),
+                    FeedSourceEntity("ai_deepseek", "DeepSeek", "X", "deepseek_ai", SignalCategory.AiTech.name),
 
                     // 2. Mentors — X Handles
-                    FeedSourceEntity("mentor_x_gx", "GxTradez (X)", "X_MENTOR", "Gxtradez", SignalCategory.Mentors.name),
-                    FeedSourceEntity("mentor_x_erik", "Erik (X)", "X_MENTOR", "erik", SignalCategory.Mentors.name),
-                    FeedSourceEntity("mentor_x_splash", "SplashTradez (X)", "X_MENTOR", "splashtradez", SignalCategory.Mentors.name),
+                    FeedSourceEntity("mentor_x_gx", "GxTradez", "X", "Gxtradez", SignalCategory.Mentors.name),
+                    FeedSourceEntity("mentor_x_erik", "Erik", "X", "erik", SignalCategory.Mentors.name),
+                    FeedSourceEntity("mentor_x_splash", "SplashTradez", "X", "splashtradez", SignalCategory.Mentors.name),
 
                     // 3. Mentors — YouTube Long-Form Only (Auto-resolved to UULF)
-                    FeedSourceEntity("mentor_yt_gx", "GxTradez (YT)", "YOUTUBE", "@GxTradez", SignalCategory.Mentors.name),
-                    FeedSourceEntity("mentor_yt_erik", "Erik Trades (YT)", "YOUTUBE", "@eriktrades9", SignalCategory.Mentors.name),
-                    FeedSourceEntity("mentor_yt_kaizen", "KaizenTradez (YT)", "YOUTUBE", "@kaizentradez", SignalCategory.Mentors.name),
-                    FeedSourceEntity("mentor_yt_ttrades", "TTrades (YT)", "YOUTUBE", "@TTrades_edu", SignalCategory.Mentors.name),
+                    FeedSourceEntity("mentor_yt_gx", "GxTradez", "YOUTUBE", "@GxTradez", SignalCategory.Mentors.name),
+                    FeedSourceEntity("mentor_yt_erik", "Erik Trades", "YOUTUBE", "@eriktrades9", SignalCategory.Mentors.name),
+                    FeedSourceEntity("mentor_yt_kaizen", "KaizenTradez", "YOUTUBE", "@kaizentradez", SignalCategory.Mentors.name),
+                    FeedSourceEntity("mentor_yt_ttrades", "TTrades", "YOUTUBE", "@TTrades_edu", SignalCategory.Mentors.name),
 
-                    // 4. Trading Tools
-                    FeedSourceEntity("tool_openmarket", "OpenMarket", "X_MENTOR", "openmarket_xyz", SignalCategory.Trading.name),
-                    FeedSourceEntity("tool_freechart", "The Free Chart", "X_MENTOR", "thefreechart", SignalCategory.Trading.name),
-                    FeedSourceEntity("tool_tradingview", "TradingView", "X_MENTOR", "tradingview", SignalCategory.Trading.name)
+                    // 4. Trading Tools — Official RSS (always reliable) + X Handles
+                    FeedSourceEntity("tool_rss_tv", "TradingView Blog", "RSS", "https://www.tradingview.com/blog/en/feed/", SignalCategory.Trading.name),
+                    FeedSourceEntity("tool_rss_fx", "ForexLive", "RSS", "https://www.forexlive.com/feed/news", SignalCategory.Trading.name),
+                    FeedSourceEntity("tool_openmarket", "OpenMarket", "X", "openmarket_xyz", SignalCategory.Trading.name),
+                    FeedSourceEntity("tool_freechart", "The Free Chart", "X", "thefreechart", SignalCategory.Trading.name),
+                    FeedSourceEntity("tool_tradingview", "TradingView", "X", "tradingview", SignalCategory.Trading.name)
                 )
             )
         }
