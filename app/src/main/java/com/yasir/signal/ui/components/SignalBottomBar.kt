@@ -68,15 +68,15 @@ fun SignalBottomBar(
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(62.dp)
-                .clip(RoundedCornerShape(31.dp))
+                .height(60.dp)
+                .clip(RoundedCornerShape(30.dp))
                 .background(colors.glassElevated)
                 .border(
                     width = 1.dp,
                     brush = Brush.verticalGradient(
                         listOf(colors.specularTop, colors.border, colors.specularBottom)
                     ),
-                    shape = RoundedCornerShape(31.dp)
+                    shape = RoundedCornerShape(30.dp)
                 )
                 .padding(5.dp)
         ) {
@@ -90,26 +90,21 @@ fun SignalBottomBar(
                 label = "navPillOffset"
             )
 
-            // Sliding translucent liquid glass pill
+            // High-contrast monochrome sliding pill
             Box(
                 modifier = Modifier
                     .offset(x = indicatorOffset)
                     .width(tabWidth)
                     .fillMaxHeight()
-                    .clip(RoundedCornerShape(26.dp))
-                    .background(colors.silver.copy(alpha = 0.14f))
-                    .border(
-                        width = 0.75.dp,
-                        color = colors.silver.copy(alpha = 0.22f),
-                        shape = RoundedCornerShape(26.dp)
-                    )
+                    .clip(RoundedCornerShape(25.dp))
+                    .background(colors.accent)
             )
 
             Row(modifier = Modifier.fillMaxWidth().fillMaxHeight()) {
                 destinations.forEach { destination ->
                     val isSelected = destination == current
                     val contentColor by animateColorAsState(
-                        targetValue = if (isSelected) colors.textPrimary else colors.textMuted,
+                        targetValue = if (isSelected) colors.onAccent else colors.textMuted,
                         label = "navItemColor"
                     )
 
@@ -117,7 +112,7 @@ fun SignalBottomBar(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxHeight()
-                            .clip(RoundedCornerShape(26.dp))
+                            .clip(RoundedCornerShape(25.dp))
                             .clickable(
                                 interactionSource = remember { MutableInteractionSource() },
                                 indication = null
@@ -134,13 +129,15 @@ fun SignalBottomBar(
                             imageVector = destination.icon,
                             contentDescription = destination.label,
                             tint = contentColor,
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(17.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
                             text = destination.label,
                             style = MaterialTheme.typography.labelMedium,
-                            color = contentColor
+                            color = contentColor,
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
                 }
