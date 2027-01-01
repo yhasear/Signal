@@ -3,30 +3,33 @@ package com.yasir.signal.ui.theme
 import androidx.compose.ui.graphics.Color
 
 object SignalColors {
-    // Obsidian Dark Palette (Primary Experience)
-    val ObsidianBg = Color(0xFF0A0A0C)
-    val GlassSurface = Color(0xFF141418)
-    val GlassSurfaceElevated = Color(0xFF1C1C22)
-    val HairlineBorder = Color(0xFFFFFFFF).copy(alpha = 0.08f)
-    val SpecularTopBorder = Color(0xFFFFFFFF).copy(alpha = 0.16f)
+    // True-Black OLED Dark Palette
+    val ObsidianBg = Color(0xFF050507)
+    val GlassSurface = Color(0xFF111114)
+    val GlassSurfaceElevated = Color(0xFF18181D)
+    val HairlineBorder = Color(0xFFFFFFFF).copy(alpha = 0.09f)
+    val SpecularTopBorder = Color(0xFFFFFFFF).copy(alpha = 0.18f)
     val SpecularBottomBorder = Color(0xFFFFFFFF).copy(alpha = 0.03f)
 
-    // Typography
-    val TextPrimary = Color(0xFFF5F5F7)
-    val TextSecondary = Color(0xFF8E8E93)
-    val TextMuted = Color(0xFF5C5C62)
+    val TextPrimary = Color(0xFFFFFFFF)
+    val TextSecondary = Color(0xFFA1A1AA)
+    val TextMuted = Color(0xFF63636B)
 
-    // Clean Adaptive Light Palette (Optional Light Mode support)
-    val LightBg = Color(0xFFF5F5F7)
+    // Crisp Pure-White Light Palette
+    val LightBg = Color(0xFFF6F6F8)
     val LightGlassSurface = Color(0xFFFFFFFF)
-    val LightBorder = Color(0xFF000000).copy(alpha = 0.07f)
-    val LightTextPrimary = Color(0xFF111114)
-    val LightTextSecondary = Color(0xFF636366)
+    val LightGlassElevated = Color(0xFFFFFFFF)
+    val LightBorder = Color(0xFF000000).copy(alpha = 0.08f)
+    val LightSpecularTop = Color(0xFFFFFFFF)
+    val LightSpecularBottom = Color(0xFF000000).copy(alpha = 0.06f)
+
+    val LightTextPrimary = Color(0xFF09090B)
+    val LightTextSecondary = Color(0xFF52525B)
     val LightTextMuted = Color(0xFF8E8E93)
 
-    // Semantic Accents
-    val Silver = Color(0xFFE5E5EA)
-    val Emerald = Color(0xFF30D158)
-    val Amber = Color(0xFFFF9F0A)
-    val Violet = Color(0xFFBF5AF2)
+    // Pure Monochrome Accents (Zero Green)
+    val PureWhite = Color(0xFFFFFFFF)
+    val PureBlack = Color(0xFF09090B)
+    val Platinum = Color(0xFFE4E4E7)
+    val Graphite = Color(0xFF27272A)
 }
