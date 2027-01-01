@@ -20,6 +20,13 @@ class FeedParser {
 
     private val channelIdRegex = Regex("""(?:channelId|externalId|browseId)":"(UC[a-zA-Z0-9_-]{22})"""")
     private val ytVideoIdRegex = Regex("""(?:v=|youtu\.be/|shorts/)([a-zA-Z0-9_-]{11})""")
+    private val urlRegex = Regex("""https?://\S+|www\.\S+""", RegexOption.IGNORE_CASE)
+    private val promoKeywords = listOf(
+        "subscribe", "discord", "telegram", "instagram", "twitter", "tiktok",
+        "follow me", "link in bio", "sponsor", "discount", "promo code",
+        "use code", "join my", "mentorship", "course", "business inquiries",
+        "not financial advice", "disclaimer", "sign up", "free trial"
+    )
 
     private fun resolveYouTubeChannelId(handleOrId: String): String? {
         val clean = handleOrId.trim()
@@ -44,7 +51,7 @@ class FeedParser {
 
     private fun candidateUrls(source: FeedSourceEntity): List<String> {
         val raw = source.identifier.trim()
-        return when (source.type) {
+        return when (source.type.uppercase()) {
             "YOUTUBE" -> {
                 val resolvedId = resolveYouTubeChannelId(raw) ?: return emptyList()
                 val playlistId = when {
@@ -54,12 +61,12 @@ class FeedParser {
                 }
                 listOf("https://www.youtube.com/feeds/videos.xml?playlist_id=$playlistId")
             }
-            "X_MENTOR" -> {
+            "X", "X_MENTOR" -> {
                 val handle = raw.removePrefix("@").trim()
                 listOf(
                     "https://xcancel.com/$handle/rss",
                     "https://nitter.poast.org/$handle/rss",
-                    "https://fxtwitter.com/$handle/feed.xml"
+                    "https://nitter.privacydev.net/$handle/rss"
                 )
             }
             else -> listOf(raw)
@@ -70,7 +77,7 @@ class FeedParser {
         for (url in candidateUrls(source)) {
             val request = Request.Builder()
                 .url(url)
-                .header("User-Agent", "SignalAndroid/1.1 (Personal Command Center)")
+                .header("User-Agent", "Mozilla/5.0 (Linux; Android 14) SignalApp/1.2")
                 .build()
 
             val bodyText = runCatching {
@@ -153,11 +160,17 @@ class FeedParser {
                             val extractedYtId = videoId?.takeIf { it.isNotBlank() }
                                 ?: ytVideoIdRegex.find(link)?.groupValues?.getOrNull(1)
 
-                            // Guaranteed crisp 16:9 thumbnail for YouTube mentor videos
+                            val isYouTube = source.type.equals("YOUTUBE", ignoreCase = true) || extractedYtId != null
                             val resolvedThumb = when {
                                 extractedYtId != null -> "https://i.ytimg.com/vi/$extractedYtId/mqdefault.jpg"
                                 !thumbnail.isNullOrBlank() -> thumbnail
                                 else -> null
+                            }
+
+                            val finalPreview = if (isYouTube) {
+                                cleanVideoDescription(description)
+                            } else {
+                                description
                             }
 
                             entries += FeedEntryEntity(
@@ -166,7 +179,7 @@ class FeedParser {
                                 sourceName = source.name,
                                 category = source.category,
                                 headline = cleanHtml(title),
-                                preview = description.ifBlank { "No preview text available." },
+                                preview = finalPreview,
                                 url = link.trim(),
                                 thumbnailUrl = resolvedThumb,
                                 publishedAt = parseTimestamp(pubDate)
@@ -178,6 +191,22 @@ class FeedParser {
             eventType = parser.next()
         }
         return entries
+    }
+
+    private fun cleanVideoDescription(raw: String): String {
+        if (raw.isBlank()) return ""
+        val keptLines = raw.lines()
+            .map { line -> urlRegex.replace(line, "").trim() }
+            .filter { line ->
+                if (line.length < 18) return@filter false
+                val lower = line.lowercase()
+                if (promoKeywords.any { lower.contains(it) }) return@filter false
+                if (line.startsWith("#") || line.startsWith("@")) return@filter false
+                if (Regex("""^\d{1,2}:\d{2}""").containsMatchIn(line)) return@filter false
+                true
+            }
+        val joined = keptLines.joinToString("\n").trim()
+        return if (joined.length < 24) "" else joined.take(2000)
     }
 
     private fun safeNextText(parser: XmlPullParser): String {
