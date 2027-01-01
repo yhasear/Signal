@@ -20,44 +20,41 @@ data class SignalPalette(
     val textPrimary: Color,
     val textSecondary: Color,
     val textMuted: Color,
-    val silver: Color,
-    val emerald: Color,
-    val amber: Color,
-    val violet: Color,
+    val accent: Color,        // Pure White in Dark, Pure Black in Light
+    val onAccent: Color,      // Pure Black in Dark, Pure White in Light
+    val subtleFill: Color,    // Soft monochrome fill for chips/tracks
     val isDark: Boolean
 )
 
 private val ObsidianPalette = SignalPalette(
     background = SignalColors.ObsidianBg,
-    glassSurface = SignalColors.GlassSurface.copy(alpha = 0.78f),
-    glassElevated = SignalColors.GlassSurfaceElevated.copy(alpha = 0.88f),
+    glassSurface = SignalColors.GlassSurface.copy(alpha = 0.82f),
+    glassElevated = SignalColors.GlassSurfaceElevated.copy(alpha = 0.92f),
     border = SignalColors.HairlineBorder,
     specularTop = SignalColors.SpecularTopBorder,
     specularBottom = SignalColors.SpecularBottomBorder,
     textPrimary = SignalColors.TextPrimary,
     textSecondary = SignalColors.TextSecondary,
     textMuted = SignalColors.TextMuted,
-    silver = SignalColors.Silver,
-    emerald = SignalColors.Emerald,
-    amber = SignalColors.Amber,
-    violet = SignalColors.Violet,
+    accent = SignalColors.PureWhite,
+    onAccent = SignalColors.PureBlack,
+    subtleFill = Color(0xFFFFFFFF).copy(alpha = 0.08f),
     isDark = true
 )
 
-private val CleanLightPalette = SignalPalette(
+private val PureWhitePalette = SignalPalette(
     background = SignalColors.LightBg,
-    glassSurface = SignalColors.LightGlassSurface.copy(alpha = 0.86f),
-    glassElevated = SignalColors.LightGlassSurface,
+    glassSurface = SignalColors.LightGlassSurface.copy(alpha = 0.92f),
+    glassElevated = SignalColors.LightGlassElevated,
     border = SignalColors.LightBorder,
-    specularTop = Color.White,
-    specularBottom = SignalColors.LightBorder,
+    specularTop = SignalColors.LightSpecularTop,
+    specularBottom = SignalColors.LightSpecularBottom,
     textPrimary = SignalColors.LightTextPrimary,
     textSecondary = SignalColors.LightTextSecondary,
     textMuted = SignalColors.LightTextMuted,
-    silver = Color(0xFF1C1C1E),
-    emerald = Color(0xFF248A3D),
-    amber = Color(0xFFD97706),
-    violet = Color(0xFF9333EA),
+    accent = SignalColors.PureBlack,
+    onAccent = SignalColors.PureWhite,
+    subtleFill = Color(0xFF000000).copy(alpha = 0.05f),
     isDark = false
 )
 
@@ -69,8 +66,8 @@ object SignalTheme {
 }
 
 private val DarkMaterialScheme = darkColorScheme(
-    primary = SignalColors.Silver,
-    onPrimary = SignalColors.ObsidianBg,
+    primary = SignalColors.PureWhite,
+    onPrimary = SignalColors.PureBlack,
     background = SignalColors.ObsidianBg,
     onBackground = SignalColors.TextPrimary,
     surface = SignalColors.GlassSurface,
@@ -81,13 +78,13 @@ private val DarkMaterialScheme = darkColorScheme(
 )
 
 private val LightMaterialScheme = lightColorScheme(
-    primary = Color(0xFF1C1C1E),
-    onPrimary = Color.White,
+    primary = SignalColors.PureBlack,
+    onPrimary = SignalColors.PureWhite,
     background = SignalColors.LightBg,
     onBackground = SignalColors.LightTextPrimary,
     surface = SignalColors.LightGlassSurface,
     onSurface = SignalColors.LightTextPrimary,
-    surfaceVariant = Color(0xFFE5E5EA),
+    surfaceVariant = Color(0xFFE4E4E7),
     onSurfaceVariant = SignalColors.LightTextSecondary,
     outline = SignalColors.LightBorder
 )
@@ -97,7 +94,7 @@ fun SignalTheme(
     darkTheme: Boolean = true,
     content: @Composable () -> Unit
 ) {
-    val palette = if (darkTheme) ObsidianPalette else CleanLightPalette
+    val palette = if (darkTheme) ObsidianPalette else PureWhitePalette
     val materialScheme = if (darkTheme) DarkMaterialScheme else LightMaterialScheme
 
     CompositionLocalProvider(LocalSignalPalette provides palette) {
