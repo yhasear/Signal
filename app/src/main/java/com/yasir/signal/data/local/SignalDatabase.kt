@@ -31,6 +31,15 @@ data class AgendaTaskEntity(
     val createdAt: Long = System.currentTimeMillis()
 )
 
+@Entity(tableName = "time_blocks")
+data class TimeBlockEntity(
+    @PrimaryKey val id: String,
+    val startTime: String,
+    val title: String,
+    val duration: String,
+    val category: String
+)
+
 @Entity(tableName = "feed_sources")
 data class FeedSourceEntity(
     @PrimaryKey val id: String,
@@ -66,10 +75,16 @@ interface SignalDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertHabits(habits: List<HabitEntity>)
 
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertHabit(habit: HabitEntity)
+
     @Update
     suspend fun updateHabit(habit: HabitEntity)
 
-    // Agenda
+    @Delete
+    suspend fun deleteHabit(habit: HabitEntity)
+
+    // Agenda Tasks
     @Query("SELECT * FROM agenda_tasks ORDER BY createdAt ASC")
     fun observeTasks(): Flow<List<AgendaTaskEntity>>
 
@@ -87,6 +102,25 @@ interface SignalDao {
 
     @Delete
     suspend fun deleteTask(task: AgendaTaskEntity)
+
+    // Time Blocks
+    @Query("SELECT * FROM time_blocks ORDER BY startTime ASC")
+    fun observeTimeBlocks(): Flow<List<TimeBlockEntity>>
+
+    @Query("SELECT COUNT(*) FROM time_blocks")
+    suspend fun timeBlockCount(): Int
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertTimeBlocks(blocks: List<TimeBlockEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertTimeBlock(block: TimeBlockEntity)
+
+    @Update
+    suspend fun updateTimeBlock(block: TimeBlockEntity)
+
+    @Delete
+    suspend fun deleteTimeBlock(block: TimeBlockEntity)
 
     // Feed Sources
     @Query("SELECT * FROM feed_sources ORDER BY name ASC")
@@ -125,10 +159,11 @@ interface SignalDao {
     entities = [
         HabitEntity::class,
         AgendaTaskEntity::class,
+        TimeBlockEntity::class,
         FeedSourceEntity::class,
         FeedEntryEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 abstract class SignalDatabase : RoomDatabase() {
@@ -144,7 +179,10 @@ abstract class SignalDatabase : RoomDatabase() {
                     context.applicationContext,
                     SignalDatabase::class.java,
                     "signal_command_center.db"
-                ).build().also { INSTANCE = it }
+                )
+                    .fallbackToDestructiveMigration()
+                    .build()
+                    .also { INSTANCE = it }
             }
         }
     }
