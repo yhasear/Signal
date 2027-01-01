@@ -16,10 +16,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -79,13 +82,28 @@ import com.yasir.signal.ui.model.TimeBlock
 import com.yasir.signal.ui.screens.openInChromeCustomTab
 import com.yasir.signal.ui.theme.SignalTheme
 import java.time.LocalDate
+import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+
+fun buildDynamicGreeting(savedName: String): String {
+    val hour = LocalTime.now().hour
+    val salutation = when (hour) {
+        in 5..11 -> "Good morning"
+        in 12..16 -> "Good afternoon"
+        else -> "Good evening"
+    }
+    val cleanName = savedName
+        .replace(Regex("^(Good\\s+(morning|afternoon|evening)[,\\s]*)", RegexOption.IGNORE_CASE), "")
+        .trim()
+        .ifBlank { "Yasir" }
+    return "$salutation, $cleanName"
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
-    greeting: String = "Good morning, Yasir.",
+    greeting: String = "Yasir",
     isDarkTheme: Boolean,
     onToggleTheme: () -> Unit,
     habits: List<HabitItem>,
@@ -107,6 +125,7 @@ fun HomeScreen(
     val colors = SignalTheme.colors
     val view = LocalView.current
     val context = LocalContext.current
+    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
     var showAddTaskSheet by remember { mutableStateOf(false) }
     var showManageHabitsSheet by remember { mutableStateOf(false) }
@@ -118,6 +137,7 @@ fun HomeScreen(
         val formatter = DateTimeFormatter.ofPattern("EEE, MMM d", Locale.US)
         "${today.format(formatter).uppercase()}  •  DAY ${today.dayOfYear} / ${today.lengthOfYear()}"
     }
+    val dynamicGreeting = buildDynamicGreeting(greeting)
     val completedHabits = habits.count { it.isCompleted }
     val completionRatio by animateFloatAsState(
         targetValue = if (habits.isEmpty()) 0f else completedHabits.toFloat() / habits.size.toFloat(),
@@ -129,7 +149,7 @@ fun HomeScreen(
         modifier = modifier
             .fillMaxSize()
             .statusBarsPadding(),
-        contentPadding = PaddingValues(top = 18.dp, bottom = 116.dp),
+        contentPadding = PaddingValues(top = 18.dp, bottom = 108.dp + navBarBottom),
         verticalArrangement = Arrangement.spacedBy(24.dp)
     ) {
         // 1. Ultra-Clean Header + Monochrome Theme Switch
@@ -151,7 +171,7 @@ fun HomeScreen(
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        text = greeting,
+                        text = dynamicGreeting,
                         style = MaterialTheme.typography.displaySmall,
                         color = colors.textPrimary
                     )
@@ -450,7 +470,7 @@ private fun HabitRingCard(
     onClick: () -> Unit
 ) {
     val colors = SignalTheme.colors
-    val targetSweep = if (habit.isCompleted) 360f else (habit.progress.coerceIn(0.08f, 0.92f) * 360f)
+    val targetSweep = if (habit.isCompleted) 360f else (habit.progress.coerceIn(0f, 1f) * 360f)
     val animatedSweep by animateFloatAsState(
         targetValue = targetSweep,
         animationSpec = spring(
@@ -488,13 +508,15 @@ private fun HabitRingCard(
                         useCenter = false,
                         style = stroke
                     )
-                    drawArc(
-                        color = ringColor,
-                        startAngle = -90f,
-                        sweepAngle = animatedSweep,
-                        useCenter = false,
-                        style = stroke
-                    )
+                    if (animatedSweep > 0.5f) {
+                        drawArc(
+                            color = ringColor,
+                            startAngle = -90f,
+                            sweepAngle = animatedSweep,
+                            useCenter = false,
+                            style = stroke
+                        )
+                    }
                 }
                 if (habit.isCompleted) {
                     Box(
@@ -844,7 +866,6 @@ private fun ManageHabitsSheet(
                 color = colors.textMuted
             )
 
-            // Existing habits list
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 habits.forEach { habit ->
                     Row(
@@ -982,7 +1003,7 @@ private fun TimeBlockEditorSheet(
                 GlassTextInput(
                     value = startTime,
                     onValueChange = { startTime = it },
-                    placeholder = "06:30",
+                    placeholder = "07:00",
                     modifier = Modifier.weight(1f)
                 )
                 GlassTextInput(
