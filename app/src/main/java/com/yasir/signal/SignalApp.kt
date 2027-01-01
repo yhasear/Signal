@@ -22,7 +22,10 @@ import com.yasir.signal.ui.screens.IntelFeedPreviewScreen
 import java.util.UUID
 
 @Composable
-fun SignalApp() {
+fun SignalApp(
+    isDarkTheme: Boolean,
+    onToggleTheme: () -> Unit
+) {
     var currentTab by remember { mutableStateOf(SignalDestination.Brief) }
     var habits by remember { mutableStateOf(SampleHomeData.initialHabits) }
     var tasks by remember { mutableStateOf(SampleHomeData.initialTasks) }
@@ -38,6 +41,8 @@ fun SignalApp() {
             ) { tab ->
                 when (tab) {
                     SignalDestination.Brief -> HomeScreen(
+                        isDarkTheme = isDarkTheme,
+                        onToggleTheme = onToggleTheme,
                         habits = habits,
                         tasks = tasks,
                         timeBlocks = timeBlocks,
@@ -75,7 +80,10 @@ fun SignalApp() {
                         signals = signals
                     )
 
-                    SignalDestination.Control -> ControlRoomPreviewScreen()
+                    SignalDestination.Control -> ControlRoomPreviewScreen(
+                        isDarkTheme = isDarkTheme,
+                        onToggleTheme = onToggleTheme
+                    )
                 }
             }
 
