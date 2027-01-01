@@ -57,6 +57,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextDecoration
@@ -70,6 +71,7 @@ import com.yasir.signal.ui.model.AgendaTask
 import com.yasir.signal.ui.model.HabitItem
 import com.yasir.signal.ui.model.SignalUpdate
 import com.yasir.signal.ui.model.TimeBlock
+import com.yasir.signal.ui.screens.openInChromeCustomTab
 import com.yasir.signal.ui.theme.SignalTheme
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -78,6 +80,7 @@ import java.util.Locale
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
+    greeting: String = "Good morning, Yasir.",
     isDarkTheme: Boolean,
     onToggleTheme: () -> Unit,
     habits: List<HabitItem>,
@@ -92,6 +95,7 @@ fun HomeScreen(
 ) {
     val colors = SignalTheme.colors
     val view = LocalView.current
+    val context = LocalContext.current
     var showAddTaskSheet by remember { mutableStateOf(false) }
 
     val today = remember { LocalDate.now() }
@@ -132,7 +136,7 @@ fun HomeScreen(
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        text = "Good morning, Yasir.",
+                        text = greeting,
                         style = MaterialTheme.typography.displaySmall,
                         color = colors.textPrimary
                     )
@@ -303,7 +307,7 @@ fun HomeScreen(
                     signals.forEach { item ->
                         SignalPreviewCard(
                             item = item,
-                            onClick = onOpenFullBrief
+                            onClick = { openInChromeCustomTab(context, item.url) }
                         )
                     }
                 }
