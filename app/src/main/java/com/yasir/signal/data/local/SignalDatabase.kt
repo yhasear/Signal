@@ -44,8 +44,8 @@ data class TimeBlockEntity(
 data class FeedSourceEntity(
     @PrimaryKey val id: String,
     val name: String,
-    val type: String,       // "YOUTUBE", "X_MENTOR", "RSS"
-    val identifier: String, // Channel ID (UC...), X handle, or RSS URL
+    val type: String,       // "YOUTUBE", "X", "RSS"
+    val identifier: String, // Channel ID / @handle, X handle, or RSS URL
     val category: String,   // SignalCategory.name
     val isEnabled: Boolean = true
 )
@@ -163,7 +163,7 @@ interface SignalDao {
         FeedSourceEntity::class,
         FeedEntryEntity::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = false
 )
 abstract class SignalDatabase : RoomDatabase() {
