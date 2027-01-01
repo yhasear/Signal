@@ -19,6 +19,7 @@ class FeedParser {
         .build()
 
     private val channelIdRegex = Regex("""(?:channelId|externalId|browseId)":"(UC[a-zA-Z0-9_-]{22})"""")
+    private val ytVideoIdRegex = Regex("""(?:v=|youtu\.be/|shorts/)([a-zA-Z0-9_-]{11})""")
 
     private fun resolveYouTubeChannelId(handleOrId: String): String? {
         val clean = handleOrId.trim()
@@ -120,9 +121,12 @@ class FeedParser {
                             val href = parser.getAttributeValue(null, "href")
                             link = if (!href.isNullOrBlank()) href else safeNextText(parser)
                         }
-                        "description", "summary", "media:description", "content" -> {
-                            if (insideItem && description.isBlank()) {
-                                description = cleanHtml(safeNextText(parser))
+                        "description", "summary", "media:description", "content", "content:encoded" -> {
+                            if (insideItem) {
+                                val text = cleanHtml(safeNextText(parser))
+                                if (text.length > description.length) {
+                                    description = text
+                                }
                             }
                         }
                         "pubdate", "published", "updated" -> {
@@ -130,13 +134,14 @@ class FeedParser {
                                 pubDate = safeNextText(parser)
                             }
                         }
-                        "media:thumbnail", "media:content" -> {
+                        "media:thumbnail", "media:content", "enclosure" -> {
                             if (insideItem && thumbnail == null) {
-                                thumbnail = parser.getAttributeValue(null, "url")
+                                val url = parser.getAttributeValue(null, "url")
+                                if (!url.isNullOrBlank()) thumbnail = url
                             }
                         }
                         "yt:videoid" -> {
-                            if (insideItem) videoId = safeNextText(parser)
+                            if (insideItem) videoId = safeNextText(parser).trim()
                         }
                     }
                 }
@@ -145,16 +150,23 @@ class FeedParser {
                     if (tag == "item" || tag == "entry") {
                         insideItem = false
                         if (title.isNotBlank() && link.isNotBlank()) {
-                            val resolvedThumb = thumbnail ?: videoId?.let {
-                                "https://i.ytimg.com/vi/$it/hqdefault.jpg"
+                            val extractedYtId = videoId?.takeIf { it.isNotBlank() }
+                                ?: ytVideoIdRegex.find(link)?.groupValues?.getOrNull(1)
+
+                            // Guaranteed crisp 16:9 thumbnail for YouTube mentor videos
+                            val resolvedThumb = when {
+                                extractedYtId != null -> "https://i.ytimg.com/vi/$extractedYtId/mqdefault.jpg"
+                                !thumbnail.isNullOrBlank() -> thumbnail
+                                else -> null
                             }
+
                             entries += FeedEntryEntity(
                                 id = "${source.id}_${link.hashCode()}",
                                 sourceId = source.id,
                                 sourceName = source.name,
                                 category = source.category,
-                                headline = title.trim(),
-                                preview = description.ifBlank { "Tap to open full update in Chrome." },
+                                headline = cleanHtml(title),
+                                preview = description.ifBlank { "No preview text available." },
                                 url = link.trim(),
                                 thumbnailUrl = resolvedThumb,
                                 publishedAt = parseTimestamp(pubDate)
@@ -174,15 +186,19 @@ class FeedParser {
 
     private fun cleanHtml(raw: String): String {
         return raw
+            .replace(Regex("(?i)<br\\s*/?>"), "\n")
+            .replace(Regex("(?i)</p>"), "\n\n")
             .replace(Regex("<[^>]*>"), " ")
             .replace("&amp;", "&")
             .replace("&quot;", "\"")
             .replace("&#39;", "'")
             .replace("&lt;", "<")
             .replace("&gt;", ">")
-            .replace(Regex("\\s+"), " ")
+            .replace("&nbsp;", " ")
+            .replace(Regex("[ \\t]+"), " ")
+            .replace(Regex("\\n{3,}"), "\n\n")
             .trim()
-            .take(180)
+            .take(4000)
     }
 
     private fun parseTimestamp(dateStr: String): Long {
