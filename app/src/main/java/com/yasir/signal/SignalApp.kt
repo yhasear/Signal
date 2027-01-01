@@ -22,6 +22,7 @@ import com.yasir.signal.ui.model.AgendaTask
 import com.yasir.signal.ui.model.HabitItem
 import com.yasir.signal.ui.model.SignalCategory
 import com.yasir.signal.ui.model.SignalUpdate
+import com.yasir.signal.ui.model.TimeBlock
 import com.yasir.signal.ui.screens.ControlRoomScreen
 import com.yasir.signal.ui.screens.IntelFeedScreen
 import com.yasir.signal.ui.screens.formatRelativeTime
@@ -33,6 +34,7 @@ fun SignalApp(viewModel: SignalViewModel) {
     val prefs by viewModel.userPrefs.collectAsState()
     val habitEntities by viewModel.habits.collectAsState()
     val taskEntities by viewModel.tasks.collectAsState()
+    val timeBlockEntities by viewModel.timeBlocks.collectAsState()
     val sourceEntities by viewModel.sources.collectAsState()
     val entryEntities by viewModel.feedEntries.collectAsState()
     val isSyncing by viewModel.isSyncing.collectAsState()
@@ -43,7 +45,12 @@ fun SignalApp(viewModel: SignalViewModel) {
     val tasks = remember(taskEntities) {
         taskEntities.map { AgendaTask(it.id, it.title, it.isCompleted) }
     }
-    val timeBlocks = remember { SampleHomeData.timeBlocks }
+    val timeBlocks = remember(timeBlockEntities) {
+        timeBlockEntities.map { entity ->
+            val cat = runCatching { SignalCategory.valueOf(entity.category) }.getOrDefault(SignalCategory.AiTech)
+            TimeBlock(entity.id, entity.startTime, entity.title, entity.duration, cat)
+        }
+    }
     val previewSignals = remember(entryEntities) {
         if (entryEntities.isEmpty()) {
             SampleHomeData.previewSignals
@@ -82,10 +89,32 @@ fun SignalApp(viewModel: SignalViewModel) {
                         onToggleHabit = { id ->
                             habitEntities.find { it.id == id }?.let { viewModel.toggleHabit(it) }
                         },
+                        onAddHabit = { title, shortLabel ->
+                            viewModel.addHabit(title, shortLabel)
+                        },
+                        onUpdateHabit = { id, title, shortLabel ->
+                            habitEntities.find { it.id == id }?.let {
+                                viewModel.updateHabitDetails(it, title, shortLabel)
+                            }
+                        },
+                        onDeleteHabit = { id ->
+                            habitEntities.find { it.id == id }?.let { viewModel.deleteHabit(it) }
+                        },
                         onToggleTask = { id ->
                             taskEntities.find { it.id == id }?.let { viewModel.toggleTask(it) }
                         },
                         onAddTask = { title -> viewModel.addTask(title) },
+                        onAddTimeBlock = { start, title, duration, cat ->
+                            viewModel.addTimeBlock(start, title, duration, cat)
+                        },
+                        onUpdateTimeBlock = { id, start, title, duration, cat ->
+                            timeBlockEntities.find { it.id == id }?.let {
+                                viewModel.updateTimeBlock(it, start, title, duration, cat)
+                            }
+                        },
+                        onDeleteTimeBlock = { id ->
+                            timeBlockEntities.find { it.id == id }?.let { viewModel.deleteTimeBlock(it) }
+                        },
                         onOpenFullBrief = { currentTab = SignalDestination.Intel }
                     )
 
