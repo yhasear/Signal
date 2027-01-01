@@ -50,34 +50,33 @@ class SignalRepository(context: Context) {
         if (dao.sourceCount() == 0) {
             dao.insertSources(
                 listOf(
-                    FeedSourceEntity(
-                        id = "src_openai",
-                        name = "OpenAI News",
-                        type = "RSS",
-                        identifier = "https://openai.com/news/rss.xml",
-                        category = SignalCategory.AiTech.name
-                    ),
-                    FeedSourceEntity(
-                        id = "src_tv",
-                        name = "TradingView Blog",
-                        type = "RSS",
-                        identifier = "https://www.tradingview.com/blog/en/feed/",
-                        category = SignalCategory.Trading.name
-                    ),
-                    FeedSourceEntity(
-                        id = "src_hn",
-                        name = "Hacker News",
-                        type = "RSS",
-                        identifier = "https://hnrss.org/frontpage",
-                        category = SignalCategory.Opps.name
-                    ),
-                    FeedSourceEntity(
-                        id = "src_yt_mentor",
-                        name = "Y Combinator",
-                        type = "YOUTUBE",
-                        identifier = "UCcefcZRL2oaA_uBNeo5UOWg",
-                        category = SignalCategory.Mentors.name
-                    )
+                    // 1. AI & Big Models Updates
+                    FeedSourceEntity("ai_deepmind", "Google DeepMind", "X_MENTOR", "GoogleDeepMind", SignalCategory.AiTech.name),
+                    FeedSourceEntity("ai_gemini", "Gemini", "X_MENTOR", "GeminiApp", SignalCategory.AiTech.name),
+                    FeedSourceEntity("ai_openai", "OpenAI", "X_MENTOR", "OpenAI", SignalCategory.AiTech.name),
+                    FeedSourceEntity("ai_chatgpt", "ChatGPT", "X_MENTOR", "ChatGPTapp", SignalCategory.AiTech.name),
+                    FeedSourceEntity("ai_claude", "Claude", "X_MENTOR", "claudeai", SignalCategory.AiTech.name),
+                    FeedSourceEntity("ai_anthropic", "Anthropic", "X_MENTOR", "AnthropicAI", SignalCategory.AiTech.name),
+                    FeedSourceEntity("ai_grok", "Grok", "X_MENTOR", "grok", SignalCategory.AiTech.name),
+                    FeedSourceEntity("ai_xai", "xAI", "X_MENTOR", "xai", SignalCategory.AiTech.name),
+                    FeedSourceEntity("ai_kimi", "Kimi AI", "X_MENTOR", "Kimi_Moonshot", SignalCategory.AiTech.name),
+                    FeedSourceEntity("ai_deepseek", "DeepSeek", "X_MENTOR", "deepseek_ai", SignalCategory.AiTech.name),
+
+                    // 2. Mentors — X Handles
+                    FeedSourceEntity("mentor_x_gx", "GxTradez (X)", "X_MENTOR", "Gxtradez", SignalCategory.Mentors.name),
+                    FeedSourceEntity("mentor_x_erik", "Erik (X)", "X_MENTOR", "erik", SignalCategory.Mentors.name),
+                    FeedSourceEntity("mentor_x_splash", "SplashTradez (X)", "X_MENTOR", "splashtradez", SignalCategory.Mentors.name),
+
+                    // 3. Mentors — YouTube Long-Form Only (Auto-resolved to UULF)
+                    FeedSourceEntity("mentor_yt_gx", "GxTradez (YT)", "YOUTUBE", "@GxTradez", SignalCategory.Mentors.name),
+                    FeedSourceEntity("mentor_yt_erik", "Erik Trades (YT)", "YOUTUBE", "@eriktrades9", SignalCategory.Mentors.name),
+                    FeedSourceEntity("mentor_yt_kaizen", "KaizenTradez (YT)", "YOUTUBE", "@kaizentradez", SignalCategory.Mentors.name),
+                    FeedSourceEntity("mentor_yt_ttrades", "TTrades (YT)", "YOUTUBE", "@TTrades_edu", SignalCategory.Mentors.name),
+
+                    // 4. Trading Tools
+                    FeedSourceEntity("tool_openmarket", "OpenMarket", "X_MENTOR", "openmarket_xyz", SignalCategory.Trading.name),
+                    FeedSourceEntity("tool_freechart", "The Free Chart", "X_MENTOR", "thefreechart", SignalCategory.Trading.name),
+                    FeedSourceEntity("tool_tradingview", "TradingView", "X_MENTOR", "tradingview", SignalCategory.Trading.name)
                 )
             )
         }
