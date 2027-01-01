@@ -52,16 +52,26 @@ fun Modifier.glassSurface(
 ): Modifier = composed {
     val colors = SignalTheme.colors
     val bg = containerColor ?: colors.glassSurface
-    val borderBrush = remember(colors.specularTop, colors.specularBottom) {
-        Brush.verticalGradient(
-            colors = listOf(colors.specularTop, colors.border, colors.specularBottom)
-        )
+    val effectiveBorderWidth = if (colors.isDark) borderWidth else borderWidth.coerceAtLeast(1.15.dp)
+
+    val borderBrush = remember(colors.isDark, colors.specularTop, colors.border, colors.specularBottom) {
+        if (colors.isDark) {
+            Brush.verticalGradient(
+                colors = listOf(colors.specularTop, colors.border, colors.specularBottom)
+            )
+        } else {
+            // Stronger, crisp slate border so cards separate cleanly on pure white
+            val lightBorder = Color(0x2E0F172A)
+            Brush.verticalGradient(
+                colors = listOf(lightBorder, Color(0x240F172A), lightBorder)
+            )
+        }
     }
 
     this
         .clip(shape)
         .background(bg)
-        .border(width = borderWidth, brush = borderBrush, shape = shape)
+        .border(width = effectiveBorderWidth, brush = borderBrush, shape = shape)
 }
 
 @Composable
