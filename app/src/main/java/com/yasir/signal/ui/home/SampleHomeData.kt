@@ -10,8 +10,8 @@ object SampleHomeData {
     val initialHabits = listOf(
         HabitItem("h1", "Morning Prayer & Stillness", "Stillness", 1.0f, true),
         HabitItem("h2", "Deep Work 90m", "Deep 90m", 1.0f, true),
-        HabitItem("h3", "Market Review", "Charts", 0.65f, false),
-        HabitItem("h4", "Training Session", "Train", 0.35f, false),
+        HabitItem("h3", "Market Review", "Charts", 0.0f, false),
+        HabitItem("h4", "Training Session", "Train", 0.0f, false),
         HabitItem("h5", "Zero Social Media", "No Feed", 1.0f, true)
     )
 
