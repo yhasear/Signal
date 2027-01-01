@@ -163,7 +163,7 @@ interface SignalDao {
         FeedSourceEntity::class,
         FeedEntryEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 abstract class SignalDatabase : RoomDatabase() {
