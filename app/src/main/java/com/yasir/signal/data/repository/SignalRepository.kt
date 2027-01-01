@@ -6,6 +6,7 @@ import com.yasir.signal.data.local.FeedEntryEntity
 import com.yasir.signal.data.local.FeedSourceEntity
 import com.yasir.signal.data.local.HabitEntity
 import com.yasir.signal.data.local.SignalDatabase
+import com.yasir.signal.data.local.TimeBlockEntity
 import com.yasir.signal.data.remote.FeedParser
 import com.yasir.signal.ui.home.SampleHomeData
 import com.yasir.signal.ui.model.SignalCategory
@@ -20,6 +21,7 @@ class SignalRepository(context: Context) {
 
     val habitsFlow: Flow<List<HabitEntity>> = dao.observeHabits()
     val tasksFlow: Flow<List<AgendaTaskEntity>> = dao.observeTasks()
+    val timeBlocksFlow: Flow<List<TimeBlockEntity>> = dao.observeTimeBlocks()
     val sourcesFlow: Flow<List<FeedSourceEntity>> = dao.observeSources()
     val entriesFlow: Flow<List<FeedEntryEntity>> = dao.observeEntries()
 
@@ -35,6 +37,13 @@ class SignalRepository(context: Context) {
             dao.insertTasks(
                 SampleHomeData.initialTasks.mapIndexed { idx, task ->
                     AgendaTaskEntity(task.id, task.title, task.isCompleted, System.currentTimeMillis() + idx)
+                }
+            )
+        }
+        if (dao.timeBlockCount() == 0) {
+            dao.insertTimeBlocks(
+                SampleHomeData.timeBlocks.map {
+                    TimeBlockEntity(it.id, it.startTime, it.title, it.duration, it.category.name)
                 }
             )
         }
@@ -74,6 +83,7 @@ class SignalRepository(context: Context) {
         }
     }
 
+    // Habits
     suspend fun toggleHabit(habit: HabitEntity) = withContext(Dispatchers.IO) {
         val nextDone = !habit.isCompleted
         dao.updateHabit(
@@ -84,6 +94,31 @@ class SignalRepository(context: Context) {
         )
     }
 
+    suspend fun addHabit(title: String, shortLabel: String) = withContext(Dispatchers.IO) {
+        val cleanTitle = title.trim()
+        val cleanShort = shortLabel.trim().ifBlank { cleanTitle.take(10) }
+        dao.insertHabit(
+            HabitEntity(
+                id = UUID.randomUUID().toString(),
+                title = cleanTitle,
+                shortLabel = cleanShort,
+                progress = 0.0f,
+                isCompleted = false
+            )
+        )
+    }
+
+    suspend fun updateHabitDetails(habit: HabitEntity, title: String, shortLabel: String) = withContext(Dispatchers.IO) {
+        val cleanTitle = title.trim()
+        val cleanShort = shortLabel.trim().ifBlank { cleanTitle.take(10) }
+        dao.updateHabit(habit.copy(title = cleanTitle, shortLabel = cleanShort))
+    }
+
+    suspend fun deleteHabit(habit: HabitEntity) = withContext(Dispatchers.IO) {
+        dao.deleteHabit(habit)
+    }
+
+    // Agenda Tasks
     suspend fun toggleTask(task: AgendaTaskEntity) = withContext(Dispatchers.IO) {
         dao.updateTask(task.copy(isCompleted = !task.isCompleted))
     }
@@ -98,6 +133,46 @@ class SignalRepository(context: Context) {
         )
     }
 
+    // Time Blocks
+    suspend fun addTimeBlock(
+        startTime: String,
+        title: String,
+        duration: String,
+        category: SignalCategory
+    ) = withContext(Dispatchers.IO) {
+        dao.insertTimeBlock(
+            TimeBlockEntity(
+                id = UUID.randomUUID().toString(),
+                startTime = startTime.trim(),
+                title = title.trim(),
+                duration = duration.trim(),
+                category = category.name
+            )
+        )
+    }
+
+    suspend fun updateTimeBlock(
+        block: TimeBlockEntity,
+        startTime: String,
+        title: String,
+        duration: String,
+        category: SignalCategory
+    ) = withContext(Dispatchers.IO) {
+        dao.updateTimeBlock(
+            block.copy(
+                startTime = startTime.trim(),
+                title = title.trim(),
+                duration = duration.trim(),
+                category = category.name
+            )
+        )
+    }
+
+    suspend fun deleteTimeBlock(block: TimeBlockEntity) = withContext(Dispatchers.IO) {
+        dao.deleteTimeBlock(block)
+    }
+
+    // Feed Sources
     suspend fun addSource(
         name: String,
         type: String,
