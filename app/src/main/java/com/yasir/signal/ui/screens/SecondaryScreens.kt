@@ -3,6 +3,7 @@ package com.yasir.signal.ui.screens
 import android.content.Context
 import android.net.Uri
 import androidx.browser.customtabs.CustomTabsIntent
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -50,16 +51,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
 import com.yasir.signal.data.local.FeedEntryEntity
 import com.yasir.signal.data.local.FeedSourceEntity
 import com.yasir.signal.data.local.UserPrefs
 import com.yasir.signal.ui.components.GlassCard
+import com.yasir.signal.ui.components.IntelImage
 import com.yasir.signal.ui.components.SignalPill
 import com.yasir.signal.ui.components.glassSurface
 import com.yasir.signal.ui.components.signalHapticTick
@@ -222,60 +222,127 @@ fun IntelFeedScreen(
             }
         } else {
             items(filtered, key = { it.id }) { item ->
-                GlassCard(
+                var expanded by remember(item.id) { mutableStateOf(false) }
+                IntelCard(
+                    item = item,
+                    expanded = expanded,
+                    maxLines = if (expanded) Int.MAX_VALUE else 2,
+                    onToggleExpand = { expanded = !expanded },
+                    onOpenExternal = { openInChromeCustomTab(context, item.url) },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 20.dp),
-                    contentPadding = PaddingValues(16.dp),
-                    onClick = { openInChromeCustomTab(context, item.url) }
+                        .padding(horizontal = 20.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun IntelCard(
+    item: FeedEntryEntity,
+    expanded: Boolean,
+    maxLines: Int = if (expanded) Int.MAX_VALUE else 2,
+    onToggleExpand: () -> Unit,
+    onOpenExternal: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = SignalTheme.colors
+    val view = LocalView.current
+    val isYouTube = remember(item.url) {
+        item.url.contains("youtube.com", ignoreCase = true) ||
+            item.url.contains("youtu.be", ignoreCase = true)
+    }
+
+    // Tapping AI & Trading cards expands in-app without leaving; tapping YouTube cards opens video
+    GlassCard(
+        modifier = modifier,
+        contentPadding = PaddingValues(16.dp),
+        onClick = {
+            if (isYouTube) onOpenExternal() else onToggleExpand()
+        }
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                SignalPill(text = item.sourceName, accentColor = colors.accent)
-                                Text(
-                                    text = formatRelativeTime(item.publishedAt),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = colors.textMuted
-                                )
-                            }
-                            Text(
-                                text = item.headline,
-                                style = MaterialTheme.typography.titleMedium,
-                                color = colors.textPrimary,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = item.preview,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = colors.textSecondary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
+                        SignalPill(text = item.sourceName, accentColor = colors.accent)
+                        Text(
+                            text = formatRelativeTime(item.publishedAt),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.textMuted
+                        )
+                    }
 
-                        if (!item.thumbnailUrl.isNullOrBlank()) {
-                            AsyncImage(
-                                model = item.thumbnailUrl,
-                                contentDescription = item.headline,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier
-                                    .width(96.dp)
-                                    .aspectRatio(16f / 9f)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(colors.subtleFill)
+                    Text(
+                        text = item.headline,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = colors.textPrimary,
+                        maxLines = if (expanded) Int.MAX_VALUE else 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                if (!item.thumbnailUrl.isNullOrBlank()) {
+                    IntelImage(
+                        url = item.thumbnailUrl,
+                        contentDescription = item.headline,
+                        modifier = Modifier
+                            .width(104.dp)
+                            .aspectRatio(16f / 9f)
+                    )
+                }
+            }
+
+            // Smoothly animated in-app full-content expansion
+            AnimatedContent(
+                targetState = expanded,
+                label = "intelCardExpand"
+            ) { isExpanded ->
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = item.preview,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.textSecondary,
+                        maxLines = if (isExpanded) Int.MAX_VALUE else maxLines,
+                        overflow = TextOverflow.Ellipsis
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = if (isExpanded) "Show less" else "Read more",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colors.accent,
+                            modifier = Modifier.clickable {
+                                view.signalHapticTick()
+                                onToggleExpand()
+                            }
+                        )
+
+                        if (isYouTube) {
+                            Text(
+                                text = "Watch video →",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.textMuted,
+                                modifier = Modifier.clickable {
+                                    view.signalHapticTick()
+                                    onOpenExternal()
+                                }
                             )
                         }
                     }
@@ -600,7 +667,7 @@ private fun AddSourceSheet(
             }
 
             val hint = when (type) {
-                "YOUTUBE" -> "Channel ID (e.g. UC...)"
+                "YOUTUBE" -> "Channel ID or @handle (e.g. @TTrades_edu)"
                 "X_MENTOR" -> "X Handle (e.g. karpathy)"
                 else -> "RSS / Atom URL (https://...)"
             }
