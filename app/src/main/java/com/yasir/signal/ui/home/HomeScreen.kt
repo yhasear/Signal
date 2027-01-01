@@ -8,6 +8,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,6 +27,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -36,6 +38,8 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -69,6 +73,7 @@ import com.yasir.signal.ui.components.glassSurface
 import com.yasir.signal.ui.components.signalHapticTick
 import com.yasir.signal.ui.model.AgendaTask
 import com.yasir.signal.ui.model.HabitItem
+import com.yasir.signal.ui.model.SignalCategory
 import com.yasir.signal.ui.model.SignalUpdate
 import com.yasir.signal.ui.model.TimeBlock
 import com.yasir.signal.ui.screens.openInChromeCustomTab
@@ -88,15 +93,25 @@ fun HomeScreen(
     timeBlocks: List<TimeBlock>,
     signals: List<SignalUpdate>,
     onToggleHabit: (String) -> Unit,
+    onAddHabit: (String, String) -> Unit,
+    onUpdateHabit: (String, String, String) -> Unit,
+    onDeleteHabit: (String) -> Unit,
     onToggleTask: (String) -> Unit,
     onAddTask: (String) -> Unit,
+    onAddTimeBlock: (String, String, String, SignalCategory) -> Unit,
+    onUpdateTimeBlock: (String, String, String, String, SignalCategory) -> Unit,
+    onDeleteTimeBlock: (String) -> Unit,
     onOpenFullBrief: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val colors = SignalTheme.colors
     val view = LocalView.current
     val context = LocalContext.current
+
     var showAddTaskSheet by remember { mutableStateOf(false) }
+    var showManageHabitsSheet by remember { mutableStateOf(false) }
+    var editingTimeBlock by remember { mutableStateOf<TimeBlock?>(null) }
+    var showAddTimeBlockSheet by remember { mutableStateOf(false) }
 
     val today = remember { LocalDate.now() }
     val dateHeader = remember(today) {
@@ -144,7 +159,6 @@ fun HomeScreen(
 
                 Spacer(modifier = Modifier.width(12.dp))
 
-                // Glass Light/Dark Switch
                 Box(
                     modifier = Modifier
                         .size(40.dp)
@@ -165,7 +179,7 @@ fun HomeScreen(
             }
         }
 
-        // 2. Daily Rituals (Monochrome Progress Bar + Tactile Rings)
+        // 2. Daily Rituals (Monochrome Progress Bar + Editable Rings)
         item {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Column(
@@ -179,19 +193,29 @@ fun HomeScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = "DAILY RITUALS",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = colors.textMuted
-                        )
-                        Text(
-                            text = "$completedHabits OF ${habits.size}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = colors.textPrimary
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Text(
+                                text = "DAILY RITUALS",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.textMuted
+                            )
+                            Text(
+                                text = "$completedHabits OF ${habits.size}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.textPrimary
+                            )
+                        }
+
+                        ActionGlassChip(
+                            label = "EDIT",
+                            icon = Icons.Rounded.Edit,
+                            onClick = { showManageHabitsSheet = true }
                         )
                     }
 
-                    // Hairline Monochrome Progress Track
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -223,7 +247,7 @@ fun HomeScreen(
             }
         }
 
-        // 3. Today's Agenda (Bento Glass Card)
+        // 3. Today's Agenda (Non-Negotiables + Editable Focused Blocks)
         item {
             Column(
                 modifier = Modifier.padding(horizontal = 20.dp),
@@ -239,7 +263,11 @@ fun HomeScreen(
                         style = MaterialTheme.typography.labelSmall,
                         color = colors.textMuted
                     )
-                    AddGlassButton(onClick = { showAddTaskSheet = true })
+                    ActionGlassChip(
+                        label = "TASK",
+                        icon = Icons.Rounded.Add,
+                        onClick = { showAddTaskSheet = true }
+                    )
                 }
 
                 GlassCard(
@@ -264,15 +292,37 @@ fun HomeScreen(
 
                         HorizontalDivider(thickness = 0.75.dp, color = colors.border)
 
-                        Text(
-                            text = "FOCUSED BLOCKS",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = colors.textSecondary
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "FOCUSED BLOCKS",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.textSecondary
+                            )
+                            ActionGlassChip(
+                                label = "BLOCK",
+                                icon = Icons.Rounded.Add,
+                                onClick = { showAddTimeBlockSheet = true }
+                            )
+                        }
 
-                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            timeBlocks.forEach { block ->
-                                TimeBlockRow(block = block)
+                        if (timeBlocks.isEmpty()) {
+                            Text(
+                                text = "No time blocks scheduled. Tap + BLOCK to add one.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.textMuted
+                            )
+                        } else {
+                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                timeBlocks.forEach { block ->
+                                    TimeBlockRow(
+                                        block = block,
+                                        onClick = { editingTimeBlock = block }
+                                    )
+                                }
                             }
                         }
                     }
@@ -314,7 +364,6 @@ fun HomeScreen(
 
                 Spacer(modifier = Modifier.height(4.dp))
 
-                // High-Contrast Inverted Monochrome CTA
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -354,6 +403,42 @@ fun HomeScreen(
             onAdd = { title ->
                 onAddTask(title)
                 showAddTaskSheet = false
+            }
+        )
+    }
+
+    if (showManageHabitsSheet) {
+        ManageHabitsSheet(
+            habits = habits,
+            onDismiss = { showManageHabitsSheet = false },
+            onAdd = onAddHabit,
+            onUpdate = onUpdateHabit,
+            onDelete = onDeleteHabit
+        )
+    }
+
+    if (showAddTimeBlockSheet || editingTimeBlock != null) {
+        TimeBlockEditorSheet(
+            existing = editingTimeBlock,
+            onDismiss = {
+                showAddTimeBlockSheet = false
+                editingTimeBlock = null
+            },
+            onSave = { start, title, duration, cat ->
+                val current = editingTimeBlock
+                if (current == null) {
+                    onAddTimeBlock(start, title, duration, cat)
+                } else {
+                    onUpdateTimeBlock(current.id, start, title, duration, cat)
+                }
+                showAddTimeBlockSheet = false
+                editingTimeBlock = null
+            },
+            onDelete = editingTimeBlock?.let { block ->
+                {
+                    onDeleteTimeBlock(block.id)
+                    editingTimeBlock = null
+                }
             }
         )
     }
@@ -510,11 +595,22 @@ private fun AgendaTaskRow(
 }
 
 @Composable
-private fun TimeBlockRow(block: TimeBlock) {
+private fun TimeBlockRow(
+    block: TimeBlock,
+    onClick: () -> Unit
+) {
     val colors = SignalTheme.colors
+    val view = LocalView.current
 
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .clickable {
+                view.signalHapticTick()
+                onClick()
+            }
+            .padding(vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
@@ -593,7 +689,11 @@ private fun SignalPreviewCard(
 }
 
 @Composable
-private fun AddGlassButton(onClick: () -> Unit) {
+private fun ActionGlassChip(
+    label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    onClick: () -> Unit
+) {
     val colors = SignalTheme.colors
     val view = LocalView.current
 
@@ -604,20 +704,55 @@ private fun AddGlassButton(onClick: () -> Unit) {
                 view.signalHapticTick()
                 onClick()
             }
-            .padding(horizontal = 11.dp, vertical = 5.dp),
+            .padding(horizontal = 10.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         Icon(
-            imageVector = Icons.Rounded.Add,
-            contentDescription = "Add task",
+            imageVector = icon,
+            contentDescription = label,
             tint = colors.accent,
-            modifier = Modifier.size(14.dp)
+            modifier = Modifier.size(13.dp)
         )
         Text(
-            text = "ADD",
+            text = label,
             style = MaterialTheme.typography.labelSmall,
             color = colors.accent
+        )
+    }
+}
+
+@Composable
+private fun GlassTextInput(
+    value: String,
+    onValueChange: (String) -> Unit,
+    placeholder: String,
+    modifier: Modifier = Modifier,
+    onDone: (() -> Unit)? = null
+) {
+    val colors = SignalTheme.colors
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .glassSurface(shape = RoundedCornerShape(14.dp))
+            .padding(horizontal = 14.dp, vertical = 13.dp)
+    ) {
+        if (value.isEmpty()) {
+            Text(
+                text = placeholder,
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.textMuted
+            )
+        }
+        BasicTextField(
+            value = value,
+            onValueChange = onValueChange,
+            textStyle = MaterialTheme.typography.bodyMedium.copy(color = colors.textPrimary),
+            cursorBrush = SolidColor(colors.accent),
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { onDone?.invoke() }),
+            modifier = Modifier.fillMaxWidth()
         )
     }
 }
@@ -647,41 +782,13 @@ private fun AddAgendaTaskSheet(
                 .padding(bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            Text(
-                text = "NEW NON-NEGOTIABLE",
-                style = MaterialTheme.typography.labelSmall,
-                color = colors.textMuted
+            Text("NEW NON-NEGOTIABLE", style = MaterialTheme.typography.labelSmall, color = colors.textMuted)
+            GlassTextInput(
+                value = draft,
+                onValueChange = { draft = it },
+                placeholder = "What must get done today?",
+                onDone = { if (draft.isNotBlank()) onAdd(draft.trim()) }
             )
-
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .glassSurface(shape = RoundedCornerShape(16.dp))
-                    .padding(horizontal = 16.dp, vertical = 14.dp)
-            ) {
-                if (draft.isEmpty()) {
-                    Text(
-                        text = "What must get done today?",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = colors.textMuted
-                    )
-                }
-                BasicTextField(
-                    value = draft,
-                    onValueChange = { draft = it },
-                    textStyle = MaterialTheme.typography.bodyMedium.copy(color = colors.textPrimary),
-                    cursorBrush = SolidColor(colors.accent),
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                    keyboardActions = KeyboardActions(
-                        onDone = {
-                            if (draft.isNotBlank()) onAdd(draft.trim())
-                        }
-                    ),
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -695,6 +802,239 @@ private fun AddAgendaTaskSheet(
                     text = "Add to Today's Agenda",
                     style = MaterialTheme.typography.titleMedium,
                     color = if (draft.isNotBlank()) colors.onAccent else colors.textMuted
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ManageHabitsSheet(
+    habits: List<HabitItem>,
+    onDismiss: () -> Unit,
+    onAdd: (String, String) -> Unit,
+    onUpdate: (String, String, String) -> Unit,
+    onDelete: (String) -> Unit
+) {
+    val colors = SignalTheme.colors
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var editingHabit by remember { mutableStateOf<HabitItem?>(null) }
+    var titleDraft by remember { mutableStateOf("") }
+    var shortDraft by remember { mutableStateOf("") }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = colors.glassElevated,
+        contentColor = colors.textPrimary,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .imePadding()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Text(
+                text = if (editingHabit == null) "MANAGE DAILY RITUALS" else "EDIT RITUAL",
+                style = MaterialTheme.typography.labelSmall,
+                color = colors.textMuted
+            )
+
+            // Existing habits list
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                habits.forEach { habit ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .glassSurface(shape = RoundedCornerShape(14.dp))
+                            .clickable {
+                                editingHabit = habit
+                                titleDraft = habit.title
+                                shortDraft = habit.shortLabel
+                            }
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(habit.title, style = MaterialTheme.typography.bodyMedium, color = colors.textPrimary)
+                            Text("Ring: ${habit.shortLabel}", style = MaterialTheme.typography.labelSmall, color = colors.textMuted)
+                        }
+                        Icon(
+                            imageVector = Icons.Rounded.DeleteOutline,
+                            contentDescription = "Delete Habit",
+                            tint = colors.textMuted,
+                            modifier = Modifier
+                                .size(20.dp)
+                                .clickable {
+                                    if (editingHabit?.id == habit.id) {
+                                        editingHabit = null
+                                        titleDraft = ""
+                                        shortDraft = ""
+                                    }
+                                    onDelete(habit.id)
+                                }
+                        )
+                    }
+                }
+            }
+
+            HorizontalDivider(thickness = 0.75.dp, color = colors.border)
+
+            GlassTextInput(
+                value = titleDraft,
+                onValueChange = { titleDraft = it },
+                placeholder = "Habit name (e.g. Deep Work 90m)"
+            )
+            GlassTextInput(
+                value = shortDraft,
+                onValueChange = { shortDraft = it },
+                placeholder = "Short ring label (e.g. Deep 90m)"
+            )
+
+            val canSave = titleDraft.isNotBlank()
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(if (canSave) colors.accent else colors.subtleFill)
+                    .clickable(enabled = canSave) {
+                        val current = editingHabit
+                        if (current == null) {
+                            onAdd(titleDraft, shortDraft)
+                        } else {
+                            onUpdate(current.id, titleDraft, shortDraft)
+                            editingHabit = null
+                        }
+                        titleDraft = ""
+                        shortDraft = ""
+                    }
+                    .padding(vertical = 14.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = if (editingHabit == null) "Add Ritual" else "Save Ritual Changes",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = if (canSave) colors.onAccent else colors.textMuted
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun TimeBlockEditorSheet(
+    existing: TimeBlock?,
+    onDismiss: () -> Unit,
+    onSave: (String, String, String, SignalCategory) -> Unit,
+    onDelete: (() -> Unit)?
+) {
+    val colors = SignalTheme.colors
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var startTime by remember(existing) { mutableStateOf(existing?.startTime ?: "07:00") }
+    var title by remember(existing) { mutableStateOf(existing?.title ?: "") }
+    var duration by remember(existing) { mutableStateOf(existing?.duration ?: "60m") }
+    var category by remember(existing) { mutableStateOf(existing?.category ?: SignalCategory.AiTech) }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = colors.glassElevated,
+        contentColor = colors.textPrimary,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .imePadding()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = if (existing == null) "NEW TIME BLOCK" else "EDIT TIME BLOCK",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.textMuted
+                )
+                if (onDelete != null) {
+                    Icon(
+                        imageVector = Icons.Rounded.DeleteOutline,
+                        contentDescription = "Delete Time Block",
+                        tint = colors.textMuted,
+                        modifier = Modifier
+                            .size(20.dp)
+                            .clickable { onDelete() }
+                    )
+                }
+            }
+
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                GlassTextInput(
+                    value = startTime,
+                    onValueChange = { startTime = it },
+                    placeholder = "06:30",
+                    modifier = Modifier.weight(1f)
+                )
+                GlassTextInput(
+                    value = duration,
+                    onValueChange = { duration = it },
+                    placeholder = "90m",
+                    modifier = Modifier.weight(1f)
+                )
+            }
+
+            GlassTextInput(
+                value = title,
+                onValueChange = { title = it },
+                placeholder = "Block title (e.g. Deep Build — Signal)"
+            )
+
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                SignalCategory.entries.filter { it != SignalCategory.All }.forEach { cat ->
+                    val active = category == cat
+                    Box(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(if (active) colors.accent else colors.subtleFill)
+                            .clickable { category = cat }
+                            .padding(horizontal = 12.dp, vertical = 7.dp)
+                    ) {
+                        Text(
+                            text = cat.label,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (active) colors.onAccent else colors.textSecondary
+                        )
+                    }
+                }
+            }
+
+            val canSave = startTime.isNotBlank() && title.isNotBlank() && duration.isNotBlank()
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(if (canSave) colors.accent else colors.subtleFill)
+                    .clickable(enabled = canSave) { onSave(startTime, title, duration, category) }
+                    .padding(vertical = 14.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = if (existing == null) "Add Time Block" else "Save Time Block",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = if (canSave) colors.onAccent else colors.textMuted
                 )
             }
         }
