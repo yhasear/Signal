@@ -1,0 +1,171 @@
+package com.yasir.signal.data.remote
+
+import android.util.Xml
+import com.yasir.signal.data.local.FeedEntryEntity
+import com.yasir.signal.data.local.FeedSourceEntity
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import org.xmlpull.v1.XmlPullParser
+import java.io.StringReader
+import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
+import java.util.concurrent.TimeUnit
+
+class FeedParser {
+    private val client = OkHttpClient.Builder()
+        .connectTimeout(12, TimeUnit.SECONDS)
+        .readTimeout(15, TimeUnit.SECONDS)
+        .followRedirects(true)
+        .build()
+
+    fun resolveFeedUrl(source: FeedSourceEntity): String {
+        val raw = source.identifier.trim()
+        return when (source.type) {
+            "YOUTUBE" -> {
+                // Swap UC -> UULF for long-form uploads only (no Shorts)
+                val playlistId = when {
+                    raw.startsWith("UULF") -> raw
+                    raw.startsWith("UC") -> "UULF" + raw.removePrefix("UC")
+                    else -> raw
+                }
+                "https://www.youtube.com/feeds/videos.xml?playlist_id=$playlistId"
+            }
+            "X_MENTOR" -> {
+                val handle = raw.removePrefix("@").trim()
+                "https://fxtwitter.com/$handle/feed.xml"
+            }
+            else -> raw
+        }
+    }
+
+    fun fetchAndParse(source: FeedSourceEntity): List<FeedEntryEntity> {
+        val url = resolveFeedUrl(source)
+        val request = Request.Builder()
+            .url(url)
+            .header("User-Agent", "SignalAndroid/1.1 (Personal Command Center)")
+            .build()
+
+        val bodyText = runCatching {
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) return emptyList()
+                response.body?.string() ?: return emptyList()
+            }
+        }.getOrNull() ?: return emptyList()
+
+        return runCatching { parseXml(bodyText, source) }.getOrDefault(emptyList())
+    }
+
+    private fun parseXml(xml: String, source: FeedSourceEntity): List<FeedEntryEntity> {
+        val entries = mutableListOf<FeedEntryEntity>()
+        val parser = Xml.newPullParser()
+        parser.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, false)
+        parser.setInput(StringReader(xml))
+
+        var insideItem = false
+        var title = ""
+        var link = ""
+        var description = ""
+        var pubDate = ""
+        var thumbnail: String? = null
+        var videoId: String? = null
+
+        var eventType = parser.eventType
+        while (eventType != XmlPullParser.END_DOCUMENT && entries.size < 12) {
+            when (eventType) {
+                XmlPullParser.START_TAG -> {
+                    val tag = parser.name.lowercase()
+                    when (tag) {
+                        "item", "entry" -> {
+                            insideItem = true
+                            title = ""
+                            link = ""
+                            description = ""
+                            pubDate = ""
+                            thumbnail = null
+                            videoId = null
+                        }
+                        "title" -> if (insideItem) title = safeNextText(parser)
+                        "link" -> if (insideItem) {
+                            val href = parser.getAttributeValue(null, "href")
+                            link = if (!href.isNullOrBlank()) href else safeNextText(parser)
+                        }
+                        "description", "summary", "media:description", "content" -> {
+                            if (insideItem && description.isBlank()) {
+                                description = cleanHtml(safeNextText(parser))
+                            }
+                        }
+                        "pubdate", "published", "updated" -> {
+                            if (insideItem && pubDate.isBlank()) {
+                                pubDate = safeNextText(parser)
+                            }
+                        }
+                        "media:thumbnail", "media:content" -> {
+                            if (insideItem && thumbnail == null) {
+                                thumbnail = parser.getAttributeValue(null, "url")
+                            }
+                        }
+                        "yt:videoid" -> {
+                            if (insideItem) videoId = safeNextText(parser)
+                        }
+                    }
+                }
+                XmlPullParser.END_TAG -> {
+                    val tag = parser.name.lowercase()
+                    if (tag == "item" || tag == "entry") {
+                        insideItem = false
+                        if (title.isNotBlank() && link.isNotBlank()) {
+                            val resolvedThumb = thumbnail ?: videoId?.let {
+                                "https://i.ytimg.com/vi/$it/hqdefault.jpg"
+                            }
+                            entries += FeedEntryEntity(
+                                id = "${source.id}_${link.hashCode()}",
+                                sourceId = source.id,
+                                sourceName = source.name,
+                                category = source.category,
+                                headline = title.trim(),
+                                preview = description.ifBlank { "Tap to open full update in Chrome." },
+                                url = link.trim(),
+                                thumbnailUrl = resolvedThumb,
+                                publishedAt = parseTimestamp(pubDate)
+                            )
+                        }
+                    }
+                }
+            }
+            eventType = parser.next()
+        }
+        return entries
+    }
+
+    private fun safeNextText(parser: XmlPullParser): String {
+        return runCatching { parser.nextText() }.getOrDefault("")
+    }
+
+    private fun cleanHtml(raw: String): String {
+        return raw
+            .replace(Regex("<[^>]*>"), " ")
+            .replace("&amp;", "&")
+            .replace("&quot;", "\"")
+            .replace("&#39;", "'")
+            .replace("&lt;", "<")
+            .replace("&gt;", ">")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+            .take(180)
+    }
+
+    private fun parseTimestamp(dateStr: String): Long {
+        if (dateStr.isBlank()) return System.currentTimeMillis()
+        val formatters = listOf(
+            DateTimeFormatter.RFC_1123_DATE_TIME,
+            DateTimeFormatter.ISO_OFFSET_DATE_TIME,
+            DateTimeFormatter.ISO_ZONED_DATE_TIME
+        )
+        for (fmt in formatters) {
+            runCatching {
+                return ZonedDateTime.parse(dateStr.trim(), fmt).toInstant().toEpochMilli()
+            }
+        }
+        return System.currentTimeMillis()
+    }
+}
