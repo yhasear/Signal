@@ -11,6 +11,9 @@ import com.yasir.signal.data.remote.FeedParser
 import com.yasir.signal.ui.home.SampleHomeData
 import com.yasir.signal.ui.model.SignalCategory
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
 import java.util.UUID
@@ -88,7 +91,7 @@ class SignalRepository(context: Context) {
         dao.updateHabit(
             habit.copy(
                 isCompleted = nextDone,
-                progress = if (nextDone) 1f else 0.45f
+                progress = if (nextDone) 1f else 0f
             )
         )
     }
@@ -201,14 +204,14 @@ class SignalRepository(context: Context) {
 
     suspend fun syncAllFeeds(): Int = withContext(Dispatchers.IO) {
         val enabledSources = dao.getEnabledSources()
-        var totalInserted = 0
-        for (source in enabledSources) {
-            val fetched = parser.fetchAndParse(source)
-            if (fetched.isNotEmpty()) {
-                dao.insertEntries(fetched)
-                totalInserted += fetched.size
-            }
+        val allFetched = coroutineScope {
+            enabledSources.map { source ->
+                async { parser.fetchAndParse(source) }
+            }.awaitAll().flatten()
         }
-        totalInserted
+        if (allFetched.isNotEmpty()) {
+            dao.insertEntries(allFetched)
+        }
+        allFetched.size
     }
 }
