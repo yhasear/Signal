@@ -18,15 +18,38 @@ class FeedParser {
         .followRedirects(true)
         .build()
 
-    fun resolveFeedUrl(source: FeedSourceEntity): String {
+    private val channelIdRegex = Regex("""(?:channelId|externalId)":"(UC[a-zA-Z0-9_-]{22})"""")
+
+    private fun resolveYouTubeChannelId(handleOrId: String): String? {
+        val clean = handleOrId.trim()
+        if (clean.startsWith("UC") || clean.startsWith("UULF")) return clean
+
+        val handle = if (clean.startsWith("@")) clean else "@$clean"
+        val request = Request.Builder()
+            .url("https://www.youtube.com/$handle")
+            .header("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36")
+            .build()
+
+        val html = runCatching {
+            client.newCall(request).execute().use { resp ->
+                if (!resp.isSuccessful) return null
+                resp.body?.string()
+            }
+        }.getOrNull() ?: return null
+
+        return channelIdRegex.find(html)?.groupValues?.getOrNull(1)
+    }
+
+    fun resolveFeedUrl(source: FeedSourceEntity): String? {
         val raw = source.identifier.trim()
         return when (source.type) {
             "YOUTUBE" -> {
+                val resolvedId = resolveYouTubeChannelId(raw) ?: return null
                 // Swap UC -> UULF for long-form uploads only (no Shorts)
                 val playlistId = when {
-                    raw.startsWith("UULF") -> raw
-                    raw.startsWith("UC") -> "UULF" + raw.removePrefix("UC")
-                    else -> raw
+                    resolvedId.startsWith("UULF") -> resolvedId
+                    resolvedId.startsWith("UC") -> "UULF" + resolvedId.removePrefix("UC")
+                    else -> resolvedId
                 }
                 "https://www.youtube.com/feeds/videos.xml?playlist_id=$playlistId"
             }
@@ -39,7 +62,7 @@ class FeedParser {
     }
 
     fun fetchAndParse(source: FeedSourceEntity): List<FeedEntryEntity> {
-        val url = resolveFeedUrl(source)
+        val url = resolveFeedUrl(source) ?: return emptyList()
         val request = Request.Builder()
             .url(url)
             .header("User-Agent", "SignalAndroid/1.1 (Personal Command Center)")
@@ -70,7 +93,7 @@ class FeedParser {
         var videoId: String? = null
 
         var eventType = parser.eventType
-        while (eventType != XmlPullParser.END_DOCUMENT && entries.size < 12) {
+        while (eventType != XmlPullParser.END_DOCUMENT && entries.size < 10) {
             when (eventType) {
                 XmlPullParser.START_TAG -> {
                     val tag = parser.name.lowercase()
