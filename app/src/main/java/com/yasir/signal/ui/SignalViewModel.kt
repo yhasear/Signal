@@ -9,6 +9,7 @@ import com.yasir.signal.data.local.FeedEntryEntity
 import com.yasir.signal.data.local.FeedSourceEntity
 import com.yasir.signal.data.local.HabitEntity
 import com.yasir.signal.data.local.SignalPreferences
+import com.yasir.signal.data.local.TimeBlockEntity
 import com.yasir.signal.data.local.UserPrefs
 import com.yasir.signal.data.repository.SignalRepository
 import com.yasir.signal.ui.model.SignalCategory
@@ -37,6 +38,12 @@ class SignalViewModel(application: Application) : AndroidViewModel(application) 
     )
 
     val tasks: StateFlow<List<AgendaTaskEntity>> = repo.tasksFlow.stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(5_000),
+        emptyList()
+    )
+
+    val timeBlocks: StateFlow<List<TimeBlockEntity>> = repo.timeBlocksFlow.stateIn(
         viewModelScope,
         SharingStarted.WhileSubscribed(5_000),
         emptyList()
@@ -111,10 +118,24 @@ class SignalViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    // Habits
     fun toggleHabit(habit: HabitEntity) {
         viewModelScope.launch { repo.toggleHabit(habit) }
     }
 
+    fun addHabit(title: String, shortLabel: String) {
+        viewModelScope.launch { repo.addHabit(title, shortLabel) }
+    }
+
+    fun updateHabitDetails(habit: HabitEntity, title: String, shortLabel: String) {
+        viewModelScope.launch { repo.updateHabitDetails(habit, title, shortLabel) }
+    }
+
+    fun deleteHabit(habit: HabitEntity) {
+        viewModelScope.launch { repo.deleteHabit(habit) }
+    }
+
+    // Agenda Tasks
     fun toggleTask(task: AgendaTaskEntity) {
         viewModelScope.launch { repo.toggleTask(task) }
     }
@@ -123,6 +144,26 @@ class SignalViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch { repo.addTask(title) }
     }
 
+    // Time Blocks
+    fun addTimeBlock(startTime: String, title: String, duration: String, category: SignalCategory) {
+        viewModelScope.launch { repo.addTimeBlock(startTime, title, duration, category) }
+    }
+
+    fun updateTimeBlock(
+        block: TimeBlockEntity,
+        startTime: String,
+        title: String,
+        duration: String,
+        category: SignalCategory
+    ) {
+        viewModelScope.launch { repo.updateTimeBlock(block, startTime, title, duration, category) }
+    }
+
+    fun deleteTimeBlock(block: TimeBlockEntity) {
+        viewModelScope.launch { repo.deleteTimeBlock(block) }
+    }
+
+    // Feed Sources
     fun addSource(name: String, type: String, identifier: String, category: SignalCategory) {
         viewModelScope.launch {
             repo.addSource(name, type, identifier, category)
