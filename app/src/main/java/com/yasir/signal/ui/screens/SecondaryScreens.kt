@@ -2,7 +2,6 @@ package com.yasir.signal.ui.screens
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -21,7 +20,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -32,6 +30,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -61,46 +60,63 @@ fun IntelFeedPreviewScreen(
         modifier = modifier
             .fillMaxSize()
             .statusBarsPadding(),
-        contentPadding = PaddingValues(top = 18.dp, bottom = 112.dp),
+        contentPadding = PaddingValues(top = 18.dp, bottom = 116.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
+        // Fixed Header: clean single-line fit with proper padding
         item {
-            Column(modifier = Modifier.padding(horizontal = 20.dp)) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp)
+            ) {
                 Text(
                     text = "CURATED STREAM",
                     style = MaterialTheme.typography.labelSmall,
-                    color = colors.textMuted
+                    color = colors.textMuted,
+                    maxLines = 1,
+                    softWrap = false
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
                     text = "Intel Feed",
                     style = MaterialTheme.typography.displaySmall,
-                    color = colors.textPrimary
+                    color = colors.textPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }
 
-        // iOS-style translucent segmented control
+        // Fixed Segmented Control: smooth horizontal scroll, zero text wrapping/clipping
         item {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp)
-                    .glassSurface(shape = CircleShape)
-                    .padding(4.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    .padding(horizontal = 20.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 SignalCategory.entries.forEach { category ->
                     val active = category == selectedCategory
                     val textColor by animateColorAsState(
-                        targetValue = if (active) colors.background else colors.textSecondary,
+                        targetValue = if (active) colors.onAccent else colors.textSecondary,
                         label = "segText"
                     )
                     Box(
                         modifier = Modifier
                             .clip(CircleShape)
-                            .background(if (active) colors.silver else colors.background.copy(alpha = 0f))
+                            .then(
+                                if (active) {
+                                    Modifier.background(colors.accent)
+                                } else {
+                                    Modifier.glassSurface(
+                                        shape = CircleShape,
+                                        containerColor = colors.subtleFill
+                                    )
+                                }
+                            )
                             .clickable(
                                 interactionSource = remember { MutableInteractionSource() },
                                 indication = null
@@ -108,12 +124,14 @@ fun IntelFeedPreviewScreen(
                                 view.signalHapticTick()
                                 selectedCategory = category
                             }
-                            .padding(horizontal = 14.dp, vertical = 8.dp)
+                            .padding(horizontal = 16.dp, vertical = 9.dp)
                     ) {
                         Text(
                             text = category.label,
                             style = MaterialTheme.typography.labelMedium,
-                            color = textColor
+                            color = textColor,
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
                 }
@@ -121,11 +139,6 @@ fun IntelFeedPreviewScreen(
         }
 
         items(filtered, key = { it.id }) { item ->
-            val accent = when (item.category) {
-                SignalCategory.AiTech, SignalCategory.Trading -> colors.amber
-                SignalCategory.Opps -> colors.violet
-                else -> colors.silver
-            }
             GlassCard(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -138,7 +151,7 @@ fun IntelFeedPreviewScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        SignalPill(text = item.source, accentColor = accent)
+                        SignalPill(text = item.source, accentColor = colors.accent)
                         Text(
                             text = item.timestamp,
                             style = MaterialTheme.typography.labelSmall,
@@ -167,6 +180,8 @@ fun IntelFeedPreviewScreen(
 
 @Composable
 fun ControlRoomPreviewScreen(
+    isDarkTheme: Boolean,
+    onToggleTheme: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val colors = SignalTheme.colors
@@ -195,6 +210,37 @@ fun ControlRoomPreviewScreen(
         }
 
         item {
+            GlassCard(
+                modifier = Modifier.fillMaxWidth(),
+                onClick = onToggleTheme
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            text = "APPEARANCE",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.textMuted
+                        )
+                        Text(
+                            text = if (isDarkTheme) "Obsidian Dark" else "Pure White",
+                            style = MaterialTheme.typography.headlineSmall,
+                            color = colors.textPrimary
+                        )
+                    }
+                    SignalPill(
+                        text = if (isDarkTheme) "Switch Light" else "Switch Dark",
+                        accentColor = colors.accent,
+                        showDot = false
+                    )
+                }
+            }
+        }
+
+        item {
             GlassCard(modifier = Modifier.fillMaxWidth()) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -213,24 +259,7 @@ fun ControlRoomPreviewScreen(
                             color = colors.textPrimary
                         )
                     }
-                    SignalPill(text = "Active", accentColor = colors.emerald)
-                }
-            }
-        }
-
-        item {
-            GlassCard(modifier = Modifier.fillMaxWidth()) {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        text = "PIPELINE READY FOR STEP 3",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = colors.amber
-                    )
-                    Text(
-                        text = "Local Room database, DataStore preferences, YouTube UULF long-form RSS, fxtwitter mentor feeds, and WorkManager + AlarmManager wake-up automation will plug directly into this Control Room.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.textSecondary
-                    )
+                    SignalPill(text = "Active", accentColor = colors.accent)
                 }
             }
         }
