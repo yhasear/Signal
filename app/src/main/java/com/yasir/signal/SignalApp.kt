@@ -5,32 +5,63 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.yasir.signal.ui.SignalViewModel
 import com.yasir.signal.ui.components.ObsidianCanvas
 import com.yasir.signal.ui.components.SignalBottomBar
 import com.yasir.signal.ui.components.SignalDestination
 import com.yasir.signal.ui.home.HomeScreen
 import com.yasir.signal.ui.home.SampleHomeData
 import com.yasir.signal.ui.model.AgendaTask
-import com.yasir.signal.ui.screens.ControlRoomPreviewScreen
-import com.yasir.signal.ui.screens.IntelFeedPreviewScreen
-import java.util.UUID
+import com.yasir.signal.ui.model.HabitItem
+import com.yasir.signal.ui.model.SignalCategory
+import com.yasir.signal.ui.model.SignalUpdate
+import com.yasir.signal.ui.screens.ControlRoomScreen
+import com.yasir.signal.ui.screens.IntelFeedScreen
+import com.yasir.signal.ui.screens.formatRelativeTime
 
 @Composable
-fun SignalApp(
-    isDarkTheme: Boolean,
-    onToggleTheme: () -> Unit
-) {
+fun SignalApp(viewModel: SignalViewModel) {
     var currentTab by remember { mutableStateOf(SignalDestination.Brief) }
-    var habits by remember { mutableStateOf(SampleHomeData.initialHabits) }
-    var tasks by remember { mutableStateOf(SampleHomeData.initialTasks) }
+
+    val prefs by viewModel.userPrefs.collectAsState()
+    val habitEntities by viewModel.habits.collectAsState()
+    val taskEntities by viewModel.tasks.collectAsState()
+    val sourceEntities by viewModel.sources.collectAsState()
+    val entryEntities by viewModel.feedEntries.collectAsState()
+    val isSyncing by viewModel.isSyncing.collectAsState()
+
+    val habits = remember(habitEntities) {
+        habitEntities.map { HabitItem(it.id, it.title, it.shortLabel, it.progress, it.isCompleted) }
+    }
+    val tasks = remember(taskEntities) {
+        taskEntities.map { AgendaTask(it.id, it.title, it.isCompleted) }
+    }
     val timeBlocks = remember { SampleHomeData.timeBlocks }
-    val signals = remember { SampleHomeData.previewSignals }
+    val previewSignals = remember(entryEntities) {
+        if (entryEntities.isEmpty()) {
+            SampleHomeData.previewSignals
+        } else {
+            entryEntities.take(4).map { entry ->
+                val cat = runCatching { SignalCategory.valueOf(entry.category) }.getOrDefault(SignalCategory.AiTech)
+                SignalUpdate(
+                    id = entry.id,
+                    source = entry.sourceName,
+                    category = cat,
+                    timestamp = formatRelativeTime(entry.publishedAt),
+                    headline = entry.headline,
+                    preview = entry.preview,
+                    url = entry.url
+                )
+            }
+        }
+    }
 
     ObsidianCanvas {
         Box(modifier = Modifier.fillMaxSize()) {
@@ -41,48 +72,42 @@ fun SignalApp(
             ) { tab ->
                 when (tab) {
                     SignalDestination.Brief -> HomeScreen(
-                        isDarkTheme = isDarkTheme,
-                        onToggleTheme = onToggleTheme,
+                        greeting = prefs.greeting,
+                        isDarkTheme = prefs.isDarkTheme,
+                        onToggleTheme = { viewModel.toggleTheme() },
                         habits = habits,
                         tasks = tasks,
                         timeBlocks = timeBlocks,
-                        signals = signals,
+                        signals = previewSignals,
                         onToggleHabit = { id ->
-                            habits = habits.map { habit ->
-                                if (habit.id == id) {
-                                    val nextDone = !habit.isCompleted
-                                    habit.copy(
-                                        isCompleted = nextDone,
-                                        progress = if (nextDone) 1f else 0.45f
-                                    )
-                                } else habit
-                            }
+                            habitEntities.find { it.id == id }?.let { viewModel.toggleHabit(it) }
                         },
                         onToggleTask = { id ->
-                            tasks = tasks.map { task ->
-                                if (task.id == id) task.copy(isCompleted = !task.isCompleted)
-                                else task
-                            }
+                            taskEntities.find { it.id == id }?.let { viewModel.toggleTask(it) }
                         },
-                        onAddTask = { title ->
-                            tasks = tasks + AgendaTask(
-                                id = UUID.randomUUID().toString(),
-                                title = title,
-                                isCompleted = false
-                            )
-                        },
-                        onOpenFullBrief = {
-                            currentTab = SignalDestination.Intel
-                        }
+                        onAddTask = { title -> viewModel.addTask(title) },
+                        onOpenFullBrief = { currentTab = SignalDestination.Intel }
                     )
 
-                    SignalDestination.Intel -> IntelFeedPreviewScreen(
-                        signals = signals
+                    SignalDestination.Intel -> IntelFeedScreen(
+                        entries = entryEntities,
+                        isSyncing = isSyncing,
+                        onRefresh = { viewModel.syncFeeds() }
                     )
 
-                    SignalDestination.Control -> ControlRoomPreviewScreen(
-                        isDarkTheme = isDarkTheme,
-                        onToggleTheme = onToggleTheme
+                    SignalDestination.Control -> ControlRoomScreen(
+                        prefs = prefs,
+                        sources = sourceEntities,
+                        onToggleTheme = { viewModel.toggleTheme() },
+                        onToggleAlarm = { viewModel.toggleMorningAlarm() },
+                        onCycleWakeTime = {
+                            val nextHour = if (prefs.wakeHour >= 9) 5 else prefs.wakeHour + 1
+                            viewModel.updateWakeTime(nextHour, prefs.wakeMinute)
+                        },
+                        onUpdateGreeting = { viewModel.updateGreeting(it) },
+                        onAddSource = { name, type, id, cat -> viewModel.addSource(name, type, id, cat) },
+                        onToggleSource = { viewModel.toggleSource(it) },
+                        onDeleteSource = { viewModel.deleteSource(it) }
                     )
                 }
             }
