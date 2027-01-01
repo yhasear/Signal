@@ -21,8 +21,8 @@ object SampleHomeData {
         AgendaTask("t3", "Draft 2027 engineering & capital allocation thesis", false)
     )
 
-    val timeBlocks = listOf(
-        TimeBlock("b1", "06:30", "Deep Build — Signal Android", "90m", SignalCategory.AiTech),
+  val timeBlocks = listOf(
+        TimeBlock("b1", "07:00", "Deep Build — Signal Android", "90m", SignalCategory.AiTech),
         TimeBlock("b2", "09:30", "NY Session Open & Liquidity Map", "60m", SignalCategory.Trading),
         TimeBlock("b3", "14:00", "Research & Fellowship Applications", "45m", SignalCategory.Opps)
     )
