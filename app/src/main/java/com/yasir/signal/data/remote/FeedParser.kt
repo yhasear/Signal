@@ -13,12 +13,12 @@ import java.util.concurrent.TimeUnit
 
 class FeedParser {
     private val client = OkHttpClient.Builder()
-        .connectTimeout(12, TimeUnit.SECONDS)
-        .readTimeout(15, TimeUnit.SECONDS)
+        .connectTimeout(8, TimeUnit.SECONDS)
+        .readTimeout(10, TimeUnit.SECONDS)
         .followRedirects(true)
         .build()
 
-    private val channelIdRegex = Regex("""(?:channelId|externalId)":"(UC[a-zA-Z0-9_-]{22})"""")
+    private val channelIdRegex = Regex("""(?:channelId|externalId|browseId)":"(UC[a-zA-Z0-9_-]{22})"""")
 
     private fun resolveYouTubeChannelId(handleOrId: String): String? {
         val clean = handleOrId.trim()
@@ -28,6 +28,7 @@ class FeedParser {
         val request = Request.Builder()
             .url("https://www.youtube.com/$handle")
             .header("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36")
+            .header("Cookie", "CONSENT=YES+cb.20210328-17-p0.en+FX+471")
             .build()
 
         val html = runCatching {
@@ -40,42 +41,49 @@ class FeedParser {
         return channelIdRegex.find(html)?.groupValues?.getOrNull(1)
     }
 
-    fun resolveFeedUrl(source: FeedSourceEntity): String? {
+    private fun candidateUrls(source: FeedSourceEntity): List<String> {
         val raw = source.identifier.trim()
         return when (source.type) {
             "YOUTUBE" -> {
-                val resolvedId = resolveYouTubeChannelId(raw) ?: return null
-                // Swap UC -> UULF for long-form uploads only (no Shorts)
+                val resolvedId = resolveYouTubeChannelId(raw) ?: return emptyList()
                 val playlistId = when {
                     resolvedId.startsWith("UULF") -> resolvedId
                     resolvedId.startsWith("UC") -> "UULF" + resolvedId.removePrefix("UC")
                     else -> resolvedId
                 }
-                "https://www.youtube.com/feeds/videos.xml?playlist_id=$playlistId"
+                listOf("https://www.youtube.com/feeds/videos.xml?playlist_id=$playlistId")
             }
             "X_MENTOR" -> {
                 val handle = raw.removePrefix("@").trim()
-                "https://fxtwitter.com/$handle/feed.xml"
+                listOf(
+                    "https://xcancel.com/$handle/rss",
+                    "https://nitter.poast.org/$handle/rss",
+                    "https://fxtwitter.com/$handle/feed.xml"
+                )
             }
-            else -> raw
+            else -> listOf(raw)
         }
     }
 
     fun fetchAndParse(source: FeedSourceEntity): List<FeedEntryEntity> {
-        val url = resolveFeedUrl(source) ?: return emptyList()
-        val request = Request.Builder()
-            .url(url)
-            .header("User-Agent", "SignalAndroid/1.1 (Personal Command Center)")
-            .build()
+        for (url in candidateUrls(source)) {
+            val request = Request.Builder()
+                .url(url)
+                .header("User-Agent", "SignalAndroid/1.1 (Personal Command Center)")
+                .build()
 
-        val bodyText = runCatching {
-            client.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) return emptyList()
-                response.body?.string() ?: return emptyList()
+            val bodyText = runCatching {
+                client.newCall(request).execute().use { response ->
+                    if (!response.isSuccessful) null else response.body?.string()
+                }
+            }.getOrNull()
+
+            if (!bodyText.isNullOrBlank()) {
+                val parsed = runCatching { parseXml(bodyText, source) }.getOrDefault(emptyList())
+                if (parsed.isNotEmpty()) return parsed
             }
-        }.getOrNull() ?: return emptyList()
-
-        return runCatching { parseXml(bodyText, source) }.getOrDefault(emptyList())
+        }
+        return emptyList()
     }
 
     private fun parseXml(xml: String, source: FeedSourceEntity): List<FeedEntryEntity> {
