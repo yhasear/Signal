@@ -35,6 +35,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -66,7 +68,6 @@ import com.yasir.signal.ui.components.glassSurface
 import com.yasir.signal.ui.components.signalHapticTick
 import com.yasir.signal.ui.model.AgendaTask
 import com.yasir.signal.ui.model.HabitItem
-import com.yasir.signal.ui.model.SignalCategory
 import com.yasir.signal.ui.model.SignalUpdate
 import com.yasir.signal.ui.model.TimeBlock
 import com.yasir.signal.ui.theme.SignalTheme
@@ -77,6 +78,8 @@ import java.util.Locale
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
+    isDarkTheme: Boolean,
+    onToggleTheme: () -> Unit,
     habits: List<HabitItem>,
     tasks: List<AgendaTask>,
     timeBlocks: List<TimeBlock>,
@@ -88,73 +91,123 @@ fun HomeScreen(
     modifier: Modifier = Modifier
 ) {
     val colors = SignalTheme.colors
+    val view = LocalView.current
     var showAddTaskSheet by remember { mutableStateOf(false) }
 
     val today = remember { LocalDate.now() }
     val dateHeader = remember(today) {
-        val formatter = DateTimeFormatter.ofPattern("EEEE, MMM d", Locale.US)
-        val dayOfYear = today.dayOfYear
-        val totalDays = today.lengthOfYear()
-        "${today.format(formatter).uppercase()}  •  DAY $dayOfYear OF $totalDays  •  ${today.year}"
+        val formatter = DateTimeFormatter.ofPattern("EEE, MMM d", Locale.US)
+        "${today.format(formatter).uppercase()}  •  DAY ${today.dayOfYear} / ${today.lengthOfYear()}"
     }
     val completedHabits = habits.count { it.isCompleted }
+    val completionRatio by animateFloatAsState(
+        targetValue = if (habits.isEmpty()) 0f else completedHabits.toFloat() / habits.size.toFloat(),
+        animationSpec = spring(stiffness = Spring.StiffnessLow),
+        label = "ritualRatio"
+    )
 
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
             .statusBarsPadding(),
-        contentPadding = PaddingValues(top = 18.dp, bottom = 112.dp),
+        contentPadding = PaddingValues(top = 18.dp, bottom = 116.dp),
         verticalArrangement = Arrangement.spacedBy(24.dp)
     ) {
-        // 1. Greeting Header
+        // 1. Ultra-Clean Header + Monochrome Theme Switch
         item {
-            Column(modifier = Modifier.padding(horizontal = 20.dp)) {
-                Text(
-                    text = dateHeader,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = colors.textMuted
-                )
-                Spacer(modifier = Modifier.height(6.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.Bottom
-                ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Top
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = dateHeader,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = colors.textMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
                     Text(
                         text = "Good morning, Yasir.",
                         style = MaterialTheme.typography.displaySmall,
-                        color = colors.textPrimary,
-                        modifier = Modifier.weight(1f)
+                        color = colors.textPrimary
+                    )
+                }
+
+                Spacer(modifier = Modifier.width(12.dp))
+
+                // Glass Light/Dark Switch
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .glassSurface(shape = CircleShape)
+                        .clickable {
+                            view.signalHapticTick()
+                            onToggleTheme()
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = if (isDarkTheme) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
+                        contentDescription = "Switch Theme",
+                        tint = colors.accent,
+                        modifier = Modifier.size(18.dp)
                     )
                 }
             }
         }
 
-        // 2. Habits Strip (Animated Circular Progress Rings)
+        // 2. Daily Rituals (Monochrome Progress Bar + Tactile Rings)
         item {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Row(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 20.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text(
-                        text = "DAILY RITUALS",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = colors.textMuted
-                    )
-                    Text(
-                        text = "$completedHabits/${habits.size} COMPLETE",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (completedHabits == habits.size) colors.emerald else colors.textSecondary
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "DAILY RITUALS",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.textMuted
+                        )
+                        Text(
+                            text = "$completedHabits OF ${habits.size}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.textPrimary
+                        )
+                    }
+
+                    // Hairline Monochrome Progress Track
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(3.dp)
+                            .clip(CircleShape)
+                            .background(colors.subtleFill)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(completionRatio)
+                                .height(3.dp)
+                                .clip(CircleShape)
+                                .background(colors.accent)
+                        )
+                    }
                 }
 
                 LazyRow(
                     contentPadding = PaddingValues(horizontal = 20.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     items(habits, key = { it.id }) { habit ->
                         HabitRingCard(
@@ -166,7 +219,7 @@ fun HomeScreen(
             }
         }
 
-        // 3. Today's Agenda (Stacked Frosted Glass Card)
+        // 3. Today's Agenda (Bento Glass Card)
         item {
             Column(
                 modifier = Modifier.padding(horizontal = 20.dp),
@@ -187,16 +240,16 @@ fun HomeScreen(
 
                 GlassCard(
                     modifier = Modifier.fillMaxWidth(),
-                    contentPadding = PaddingValues(16.dp)
+                    contentPadding = PaddingValues(18.dp)
                 ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                         Text(
                             text = "NON-NEGOTIABLES",
                             style = MaterialTheme.typography.labelSmall,
                             color = colors.textSecondary
                         )
 
-                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(13.dp)) {
                             tasks.forEach { task ->
                                 AgendaTaskRow(
                                     task = task,
@@ -205,10 +258,7 @@ fun HomeScreen(
                             }
                         }
 
-                        HorizontalDivider(
-                            thickness = 0.75.dp,
-                            color = colors.border
-                        )
+                        HorizontalDivider(thickness = 0.75.dp, color = colors.border)
 
                         Text(
                             text = "FOCUSED BLOCKS",
@@ -216,7 +266,7 @@ fun HomeScreen(
                             color = colors.textSecondary
                         )
 
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             timeBlocks.forEach { block ->
                                 TimeBlockRow(block = block)
                             }
@@ -249,7 +299,7 @@ fun HomeScreen(
                     )
                 }
 
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     signals.forEach { item ->
                         SignalPreviewCard(
                             item = item,
@@ -260,12 +310,17 @@ fun HomeScreen(
 
                 Spacer(modifier = Modifier.height(4.dp))
 
-                // Full-width Frosted Action Button
-                GlassCard(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
-                    contentPadding = PaddingValues(horizontal = 18.dp, vertical = 14.dp),
-                    onClick = onOpenFullBrief
+                // High-Contrast Inverted Monochrome CTA
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(colors.accent)
+                        .clickable {
+                            view.signalHapticTick()
+                            onOpenFullBrief()
+                        }
+                        .padding(horizontal = 20.dp, vertical = 15.dp)
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -275,12 +330,12 @@ fun HomeScreen(
                         Text(
                             text = "View full brief",
                             style = MaterialTheme.typography.titleMedium,
-                            color = colors.textPrimary
+                            color = colors.onAccent
                         )
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
                             contentDescription = "View full brief",
-                            tint = colors.silver,
+                            tint = colors.onAccent,
                             modifier = Modifier.size(18.dp)
                         )
                     }
@@ -316,13 +371,13 @@ private fun HabitRingCard(
         label = "habitSweep"
     )
     val ringColor by animateColorAsState(
-        targetValue = if (habit.isCompleted) colors.emerald else colors.silver,
+        targetValue = if (habit.isCompleted) colors.accent else colors.textSecondary,
         label = "habitRingColor"
     )
 
     GlassCard(
-        modifier = Modifier.width(86.dp),
-        shape = RoundedCornerShape(20.dp),
+        modifier = Modifier.width(88.dp),
+        shape = RoundedCornerShape(22.dp),
         contentPadding = PaddingValues(vertical = 14.dp, horizontal = 8.dp),
         onClick = onClick
     ) {
@@ -336,7 +391,7 @@ private fun HabitRingCard(
                 contentAlignment = Alignment.Center
             ) {
                 Canvas(modifier = Modifier.fillMaxSize()) {
-                    val stroke = Stroke(width = 4.dp.toPx(), cap = StrokeCap.Round)
+                    val stroke = Stroke(width = 3.5.dp.toPx(), cap = StrokeCap.Round)
                     drawArc(
                         color = colors.border,
                         startAngle = 0f,
@@ -353,12 +408,20 @@ private fun HabitRingCard(
                     )
                 }
                 if (habit.isCompleted) {
-                    Icon(
-                        imageVector = Icons.Rounded.Check,
-                        contentDescription = "Completed",
-                        tint = colors.emerald,
-                        modifier = Modifier.size(18.dp)
-                    )
+                    Box(
+                        modifier = Modifier
+                            .size(26.dp)
+                            .clip(CircleShape)
+                            .background(colors.accent),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Check,
+                            contentDescription = "Completed",
+                            tint = colors.onAccent,
+                            modifier = Modifier.size(15.dp)
+                        )
+                    }
                 } else {
                     Text(
                         text = "${(habit.progress * 100).toInt()}%",
@@ -371,7 +434,7 @@ private fun HabitRingCard(
             Text(
                 text = habit.shortLabel,
                 style = MaterialTheme.typography.labelMedium,
-                color = if (habit.isCompleted) colors.textPrimary else colors.textSecondary,
+                color = if (habit.isCompleted) colors.textPrimary else colors.textMuted,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -391,7 +454,7 @@ private fun AgendaTaskRow(
         label = "checkAlpha"
     )
     val textAlpha by animateFloatAsState(
-        targetValue = if (task.isCompleted) 0.45f else 1f,
+        targetValue = if (task.isCompleted) 0.42f else 1f,
         label = "taskTextAlpha"
     )
 
@@ -412,12 +475,10 @@ private fun AgendaTaskRow(
             modifier = Modifier
                 .size(22.dp)
                 .clip(CircleShape)
-                .background(
-                    if (task.isCompleted) colors.emerald else Color.Transparent
-                )
+                .background(if (task.isCompleted) colors.accent else Color.Transparent)
                 .border(
                     width = 1.25.dp,
-                    color = if (task.isCompleted) colors.emerald else colors.textMuted,
+                    color = if (task.isCompleted) colors.accent else colors.textMuted,
                     shape = CircleShape
                 ),
             contentAlignment = Alignment.Center
@@ -425,7 +486,7 @@ private fun AgendaTaskRow(
             Icon(
                 imageVector = Icons.Rounded.Check,
                 contentDescription = null,
-                tint = colors.background,
+                tint = colors.onAccent,
                 modifier = Modifier
                     .size(14.dp)
                     .graphicsLayer { alpha = checkAlpha }
@@ -447,11 +508,6 @@ private fun AgendaTaskRow(
 @Composable
 private fun TimeBlockRow(block: TimeBlock) {
     val colors = SignalTheme.colors
-    val accent = when (block.category) {
-        SignalCategory.Trading, SignalCategory.AiTech -> colors.amber
-        SignalCategory.Opps -> colors.violet
-        else -> colors.silver
-    }
 
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -466,20 +522,19 @@ private fun TimeBlockRow(block: TimeBlock) {
         )
         Box(
             modifier = Modifier
-                .width(3.dp)
+                .width(2.5.dp)
                 .height(26.dp)
                 .clip(CircleShape)
-                .background(accent.copy(alpha = 0.85f))
+                .background(colors.accent.copy(alpha = 0.75f))
         )
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = block.title,
-                style = MaterialTheme.typography.bodyMedium,
-                color = colors.textPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
+        Text(
+            text = block.title,
+            style = MaterialTheme.typography.bodyMedium,
+            color = colors.textPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
         Text(
             text = block.duration,
             style = MaterialTheme.typography.labelSmall,
@@ -494,13 +549,7 @@ private fun SignalPreviewCard(
     onClick: () -> Unit
 ) {
     val colors = SignalTheme.colors
-    val accent = when (item.category) {
-        SignalCategory.AiTech, SignalCategory.Trading -> colors.amber
-        SignalCategory.Opps -> colors.violet
-        else -> colors.silver
-    }
 
-    // Strict 3-element editorial card: (1) Source pill + timestamp, (2) 2-line headline, (3) 1-line preview
     GlassCard(
         modifier = Modifier.fillMaxWidth(),
         contentPadding = PaddingValues(16.dp),
@@ -512,7 +561,7 @@ private fun SignalPreviewCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                SignalPill(text = item.source, accentColor = accent)
+                SignalPill(text = item.source, accentColor = colors.accent)
                 Text(
                     text = item.timestamp,
                     style = MaterialTheme.typography.labelSmall,
@@ -546,25 +595,25 @@ private fun AddGlassButton(onClick: () -> Unit) {
 
     Row(
         modifier = Modifier
-            .glassSurface(shape = CircleShape, containerColor = colors.silver.copy(alpha = 0.08f))
+            .glassSurface(shape = CircleShape, containerColor = colors.subtleFill)
             .clickable {
                 view.signalHapticTick()
                 onClick()
             }
-            .padding(horizontal = 10.dp, vertical = 5.dp),
+            .padding(horizontal = 11.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         Icon(
             imageVector = Icons.Rounded.Add,
             contentDescription = "Add task",
-            tint = colors.silver,
+            tint = colors.accent,
             modifier = Modifier.size(14.dp)
         )
         Text(
             text = "ADD",
             style = MaterialTheme.typography.labelSmall,
-            color = colors.silver
+            color = colors.accent
         )
     }
 }
@@ -600,7 +649,6 @@ private fun AddAgendaTaskSheet(
                 color = colors.textMuted
             )
 
-            // Custom borderless glass input (no boxy OutlinedTextField)
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -618,7 +666,7 @@ private fun AddAgendaTaskSheet(
                     value = draft,
                     onValueChange = { draft = it },
                     textStyle = MaterialTheme.typography.bodyMedium.copy(color = colors.textPrimary),
-                    cursorBrush = SolidColor(colors.silver),
+                    cursorBrush = SolidColor(colors.accent),
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(
@@ -634,7 +682,7 @@ private fun AddAgendaTaskSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(16.dp))
-                    .background(if (draft.isNotBlank()) colors.silver else colors.silver.copy(alpha = 0.2f))
+                    .background(if (draft.isNotBlank()) colors.accent else colors.subtleFill)
                     .clickable(enabled = draft.isNotBlank()) { onAdd(draft.trim()) }
                     .padding(vertical = 14.dp),
                 contentAlignment = Alignment.Center
@@ -642,7 +690,7 @@ private fun AddAgendaTaskSheet(
                 Text(
                     text = "Add to Today's Agenda",
                     style = MaterialTheme.typography.titleMedium,
-                    color = colors.background
+                    color = if (draft.isNotBlank()) colors.onAccent else colors.textMuted
                 )
             }
         }
