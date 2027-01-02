@@ -74,28 +74,17 @@ class FeedParser {
                     "https://www.youtube.com/feeds/videos.xml?channel_id=$ucId"
                 )
             }
-            "X", "X_MENTOR" -> {
-                val handle = raw.removePrefix("@").trim()
-                listOf(
-                    "https://xcancel.com/$handle/rss",
-                    "https://nitter.poast.org/$handle/rss",
-                    "https://nitter.privacydev.net/$handle/rss"
-                )
-            }
             else -> listOf(raw)
         }
     }
 
     fun fetchAndParse(source: FeedSourceEntity): FeedFetchResult {
-        // 1. For X handles, try X's official embed syndication endpoint first
+        // 1. For X handles, use X's embed syndication endpoint directly (with 429 retry)
         if (source.type.equals("X", ignoreCase = true) || source.type.equals("X_MENTOR", ignoreCase = true)) {
-            val syndicationResult = fetchXFromSyndication(source)
-            if (syndicationResult.entries.isNotEmpty()) {
-                return syndicationResult
-            }
+            return fetchXFromSyndication(source)
         }
 
-        // 2. Standard RSS / Atom / YouTube / X mirror fallback
+        // 2. Standard RSS / Atom / YouTube
         val urls = candidateUrls(source)
         if (urls.isEmpty()) {
             Log.w("SignalSync", "${source.name} [${source.type}] -> could not resolve URL")
@@ -152,12 +141,23 @@ class FeedParser {
             .build()
 
         var code: Int? = null
-        val html = runCatching {
-            client.newCall(request).execute().use { resp ->
-                code = resp.code
-                if (!resp.isSuccessful) null else resp.body?.string()
+        var html: String? = null
+
+        for (attempt in 0..1) {
+            html = runCatching {
+                client.newCall(request).execute().use { resp ->
+                    code = resp.code
+                    if (!resp.isSuccessful) null else resp.body?.string()
+                }
+            }.getOrNull()
+
+            if (!html.isNullOrBlank()) break
+            if (code == 429 && attempt == 0) {
+                runCatching { Thread.sleep(2000L) }
+            } else {
+                break
             }
-        }.getOrNull()
+        }
 
         if (html.isNullOrBlank()) {
             Log.w("SignalSync", "${source.name} [X-Syndication] -> HTTP=$code")
