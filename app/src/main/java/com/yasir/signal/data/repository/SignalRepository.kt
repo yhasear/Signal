@@ -14,6 +14,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
@@ -224,10 +225,22 @@ class SignalRepository(context: Context) {
 
     suspend fun syncAllFeeds(): Int = withContext(Dispatchers.IO) {
         val enabledSources = dao.getEnabledSources()
+        val (xSources, otherSources) = enabledSources.partition {
+            it.type.equals("X", ignoreCase = true) || it.type.equals("X_MENTOR", ignoreCase = true)
+        }
+
+        // Fetch RSS & YouTube in parallel, while pacing X requests to avoid 429 burst limits
         val results = coroutineScope {
-            enabledSources.map { source ->
+            val otherDeferred = otherSources.map { source ->
                 async { source to parser.fetchAndParse(source) }
-            }.awaitAll()
+            }
+            val xDeferred = async {
+                xSources.mapIndexed { index, source ->
+                    if (index > 0) delay(450L)
+                    source to parser.fetchAndParse(source)
+                }
+            }
+            otherDeferred.awaitAll() + xDeferred.await()
         }
 
         val allEntries = mutableListOf<FeedEntryEntity>()
