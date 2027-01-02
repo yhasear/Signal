@@ -16,10 +16,12 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
+import java.time.LocalDate
 import java.util.UUID
 
 class SignalRepository(context: Context) {
-    private val dao = SignalDatabase.getInstance(context).signalDao()
+    private val appContext = context.applicationContext
+    private val dao = SignalDatabase.getInstance(appContext).signalDao()
     private val parser = FeedParser()
 
     val habitsFlow: Flow<List<HabitEntity>> = dao.observeHabits()
@@ -53,7 +55,7 @@ class SignalRepository(context: Context) {
         if (dao.sourceCount() == 0) {
             dao.insertSources(
                 listOf(
-                    // 1. AI & Tech — Official RSS (always reliable) + X Handles
+                    // 1. AI & Tech — Official RSS + X Handles
                     FeedSourceEntity("ai_rss_openai", "OpenAI News", "RSS", "https://openai.com/news/rss.xml", SignalCategory.AiTech.name),
                     FeedSourceEntity("ai_rss_deepmind", "Google DeepMind Blog", "RSS", "https://deepmind.google/blog/rss.xml", SignalCategory.AiTech.name),
                     FeedSourceEntity("ai_rss_google", "Google AI Blog", "RSS", "https://blog.google/technology/ai/rss/", SignalCategory.AiTech.name),
@@ -79,14 +81,27 @@ class SignalRepository(context: Context) {
                     FeedSourceEntity("mentor_yt_kaizen", "KaizenTradez", "YOUTUBE", "@kaizentradez", SignalCategory.Mentors.name),
                     FeedSourceEntity("mentor_yt_ttrades", "TTrades", "YOUTUBE", "@TTrades_edu", SignalCategory.Mentors.name),
 
-                    // 4. Trading Tools — Official RSS (always reliable) + X Handles
+                    // 4. Trading Tools — Official RSS + X Handles
                     FeedSourceEntity("tool_rss_tv", "TradingView Blog", "RSS", "https://www.tradingview.com/blog/en/feed/", SignalCategory.Trading.name),
-                    FeedSourceEntity("tool_rss_fx", "ForexLive", "RSS", "https://www.forexlive.com/feed/news", SignalCategory.Trading.name),
                     FeedSourceEntity("tool_openmarket", "OpenMarket", "X", "openmarket_xyz", SignalCategory.Trading.name),
                     FeedSourceEntity("tool_freechart", "The Free Chart", "X", "thefreechart", SignalCategory.Trading.name),
                     FeedSourceEntity("tool_tradingview", "TradingView", "X", "tradingview", SignalCategory.Trading.name)
                 )
             )
+        }
+        resetDailyProgressIfNewDay()
+    }
+
+    suspend fun resetDailyProgressIfNewDay() = withContext(Dispatchers.IO) {
+        val prefs = appContext.getSharedPreferences("signal_daily_state", Context.MODE_PRIVATE)
+        val today = LocalDate.now().toString()
+        val lastDate = prefs.getString("last_active_date", null)
+        if (lastDate != null && lastDate != today) {
+            dao.resetAllHabits()
+            dao.resetAllTasks()
+        }
+        if (lastDate != today) {
+            prefs.edit().putString("last_active_date", today).apply()
         }
     }
 
@@ -209,14 +224,30 @@ class SignalRepository(context: Context) {
 
     suspend fun syncAllFeeds(): Int = withContext(Dispatchers.IO) {
         val enabledSources = dao.getEnabledSources()
-        val allFetched = coroutineScope {
+        val results = coroutineScope {
             enabledSources.map { source ->
-                async { parser.fetchAndParse(source) }
-            }.awaitAll().flatten()
+                async { source to parser.fetchAndParse(source) }
+            }.awaitAll()
         }
-        if (allFetched.isNotEmpty()) {
-            dao.insertEntries(allFetched)
+
+        val allEntries = mutableListOf<FeedEntryEntity>()
+        for ((source, result) in results) {
+            if (result.entries.isNotEmpty()) {
+                allEntries += result.entries
+                dao.updateSourceSyncStatus(source.id, "OK")
+            } else {
+                val status = if (result.httpCode != null) {
+                    "Failed to update (HTTP ${result.httpCode})"
+                } else {
+                    "Failed to update"
+                }
+                dao.updateSourceSyncStatus(source.id, status)
+            }
         }
-        allFetched.size
+
+        if (allEntries.isNotEmpty()) {
+            dao.insertEntries(allEntries)
+        }
+        allEntries.size
     }
 }
