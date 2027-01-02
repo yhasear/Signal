@@ -96,8 +96,9 @@ fun buildDynamicGreeting(savedName: String): String {
     val cleanName = savedName
         .replace(Regex("^(Good\\s+(morning|afternoon|evening)[,\\s]*)", RegexOption.IGNORE_CASE), "")
         .trim()
+        .trimEnd('.')
         .ifBlank { "Yasir" }
-    return "$salutation, $cleanName"
+    return "$salutation, $cleanName."
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
