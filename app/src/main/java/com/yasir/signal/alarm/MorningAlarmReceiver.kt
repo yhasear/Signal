@@ -8,6 +8,8 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.AudioAttributes
+import android.media.RingtoneManager
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -15,6 +17,7 @@ import androidx.core.content.ContextCompat
 import com.yasir.signal.MainActivity
 import com.yasir.signal.R
 import com.yasir.signal.data.local.SignalPreferences
+import com.yasir.signal.ui.home.buildDynamicGreeting
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -40,15 +43,24 @@ class MorningAlarmReceiver : BroadcastReceiver() {
         }
     }
 
-    private fun showMorningNotification(context: Context, greeting: String) {
-        val channelId = "signal_morning_brief"
+    private fun showMorningNotification(context: Context, savedName: String) {
+        val channelId = "signal_morning_brief_v2"
+        val soundUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+
+        val audioAttributes = AudioAttributes.Builder()
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+            .build()
+
         val channel = NotificationChannel(
             channelId,
             "Morning Brief",
             NotificationManager.IMPORTANCE_HIGH
         ).apply {
             description = "Daily distraction-free morning briefing"
+            setSound(soundUri, audioAttributes)
+            enableVibration(true)
         }
         manager.createNotificationChannel(channel)
 
@@ -70,9 +82,11 @@ class MorningAlarmReceiver : BroadcastReceiver() {
 
         val notification = NotificationCompat.Builder(context, channelId)
             .setSmallIcon(R.drawable.ic_launcher)
-            .setContentTitle(greeting)
+            .setContentTitle(buildDynamicGreeting(savedName))
             .setContentText("Your curated morning signal and daily rituals are ready.")
             .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setSound(soundUri)
+            .setDefaults(NotificationCompat.DEFAULT_ALL)
             .setAutoCancel(true)
             .setContentIntent(contentPending)
             .build()
