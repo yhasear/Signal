@@ -182,7 +182,8 @@ class FeedParser {
                 val item = timelineEntries.optJSONObject(i) ?: continue
                 val tweet = item.optJSONObject("content")?.optJSONObject("tweet") ?: continue
 
-                val tweetId = tweet.optString("id_str").ifBlank { continue }
+                val tweetId = tweet.optString("id_str")
+                if (tweetId.isBlank()) continue
                 val fullText = tweet.optString("full_text").ifBlank { tweet.optString("text") }.trim()
                 if (fullText.isBlank()) continue
 
