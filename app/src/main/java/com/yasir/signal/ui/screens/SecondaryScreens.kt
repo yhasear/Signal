@@ -54,6 +54,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -82,6 +83,7 @@ fun openInChromeCustomTab(context: Context, url: String) {
 }
 
 fun formatRelativeTime(timestamp: Long): String {
+    if (timestamp <= 0L) return ""
     val diff = (System.currentTimeMillis() - timestamp).coerceAtLeast(0L)
     val mins = TimeUnit.MILLISECONDS.toMinutes(diff)
     val hours = TimeUnit.MILLISECONDS.toHours(diff)
@@ -115,6 +117,7 @@ private fun extractDisplayName(savedGreeting: String): String {
     return savedGreeting
         .replace(Regex("^(Good\\s+(morning|afternoon|evening)[,\\s]*)", RegexOption.IGNORE_CASE), "")
         .trim()
+        .trimEnd('.')
         .ifBlank { "Yasir" }
 }
 
@@ -282,7 +285,7 @@ fun IntelCard(
         item.url.contains("youtube.com", ignoreCase = true) ||
             item.url.contains("youtu.be", ignoreCase = true)
     }
-    val hasDescription = item.preview.isNotBlank()
+    val hasDescription = !isYouTube && item.preview.isNotBlank()
 
     GlassCard(
         modifier = modifier,
@@ -295,7 +298,7 @@ fun IntelCard(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.Top
             ) {
                 Column(
                     modifier = Modifier.weight(1f),
@@ -303,15 +306,24 @@ fun IntelCard(
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        SignalPill(text = item.sourceName, accentColor = colors.accent)
-                        Text(
-                            text = formatRelativeTime(item.publishedAt),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = colors.textMuted
+                        SignalPill(
+                            text = item.sourceName,
+                            accentColor = colors.accent,
+                            modifier = Modifier.weight(1f, fill = false)
                         )
+                        val relTime = formatRelativeTime(item.publishedAt)
+                        if (relTime.isNotEmpty()) {
+                            Text(
+                                text = relTime,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.textMuted,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
                     }
 
                     Text(
@@ -348,30 +360,15 @@ fun IntelCard(
                             overflow = TextOverflow.Ellipsis
                         )
 
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = if (isExpanded) "Show less" else "Read more",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = colors.accent,
-                                modifier = Modifier.clickable {
-                                    view.signalHapticTick()
-                                    onToggleExpand()
-                                }
-                            )
-
-                            if (isYouTube) {
-                                WatchVideoLink(
-                                    onClick = {
-                                        view.signalHapticTick()
-                                        onOpenExternal()
-                                    }
-                                )
+                        Text(
+                            text = if (isExpanded) "Show less" else "Read more",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colors.accent,
+                            modifier = Modifier.clickable {
+                                view.signalHapticTick()
+                                onToggleExpand()
                             }
-                        }
+                        )
                     }
                 }
             } else if (isYouTube) {
@@ -559,7 +556,7 @@ fun ControlRoomScreen(
                                 .background(colors.accent)
                                 .clickable {
                                     view.signalHapticTick()
-                                    onUpdateGreeting(nameDraft.trim())
+                                    onUpdateGreeting(nameDraft.trim().trimEnd('.'))
                                 }
                                 .padding(horizontal = 14.dp, vertical = 12.dp)
                         ) {
@@ -611,6 +608,15 @@ fun ControlRoomScreen(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
+                        if (source.isEnabled && source.lastSyncStatus.startsWith("Failed")) {
+                            Text(
+                                text = source.lastSyncStatus,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color(0xFFEF4444),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Switch(
