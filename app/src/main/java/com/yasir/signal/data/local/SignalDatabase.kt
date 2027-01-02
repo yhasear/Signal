@@ -47,7 +47,8 @@ data class FeedSourceEntity(
     val type: String,       // "YOUTUBE", "X", "RSS"
     val identifier: String, // Channel ID / @handle, X handle, or RSS URL
     val category: String,   // SignalCategory.name
-    val isEnabled: Boolean = true
+    val isEnabled: Boolean = true,
+    val lastSyncStatus: String = "" // "", "OK", or "Failed to update (HTTP 403)"
 )
 
 @Entity(tableName = "feed_entries")
@@ -60,7 +61,7 @@ data class FeedEntryEntity(
     val preview: String,
     val url: String,
     val thumbnailUrl: String?,
-    val publishedAt: Long
+    val publishedAt: Long   // 0L = undated (sorts last)
 )
 
 @Dao
@@ -84,6 +85,9 @@ interface SignalDao {
     @Delete
     suspend fun deleteHabit(habit: HabitEntity)
 
+    @Query("UPDATE habits SET isCompleted = 0, progress = 0.0")
+    suspend fun resetAllHabits()
+
     // Agenda Tasks
     @Query("SELECT * FROM agenda_tasks ORDER BY createdAt ASC")
     fun observeTasks(): Flow<List<AgendaTaskEntity>>
@@ -102,6 +106,9 @@ interface SignalDao {
 
     @Delete
     suspend fun deleteTask(task: AgendaTaskEntity)
+
+    @Query("UPDATE agenda_tasks SET isCompleted = 0")
+    suspend fun resetAllTasks()
 
     // Time Blocks
     @Query("SELECT * FROM time_blocks ORDER BY startTime ASC")
@@ -144,6 +151,9 @@ interface SignalDao {
     @Delete
     suspend fun deleteSource(source: FeedSourceEntity)
 
+    @Query("UPDATE feed_sources SET lastSyncStatus = :status WHERE id = :sourceId")
+    suspend fun updateSourceSyncStatus(sourceId: String, status: String)
+
     // Feed Entries
     @Query("SELECT * FROM feed_entries ORDER BY publishedAt DESC LIMIT 80")
     fun observeEntries(): Flow<List<FeedEntryEntity>>
@@ -163,7 +173,7 @@ interface SignalDao {
         FeedSourceEntity::class,
         FeedEntryEntity::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = false
 )
 abstract class SignalDatabase : RoomDatabase() {
