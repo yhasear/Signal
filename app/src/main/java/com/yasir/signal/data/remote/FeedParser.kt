@@ -1,5 +1,6 @@
 package com.yasir.signal.data.remote
 
+import android.util.Log
 import android.util.Xml
 import com.yasir.signal.data.local.FeedEntryEntity
 import com.yasir.signal.data.local.FeedSourceEntity
@@ -7,9 +8,21 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.xmlpull.v1.XmlPullParser
 import java.io.StringReader
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.ZoneOffset
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
+import java.time.format.DateTimeFormatterBuilder
+import java.util.Locale
 import java.util.concurrent.TimeUnit
+
+data class FeedFetchResult(
+    val entries: List<FeedEntryEntity>,
+    val httpCode: Int?,
+    val error: String?
+)
 
 class FeedParser {
     private val client = OkHttpClient.Builder()
@@ -20,13 +33,6 @@ class FeedParser {
 
     private val channelIdRegex = Regex("""(?:channelId|externalId|browseId)":"(UC[a-zA-Z0-9_-]{22})"""")
     private val ytVideoIdRegex = Regex("""(?:v=|youtu\.be/|shorts/)([a-zA-Z0-9_-]{11})""")
-    private val urlRegex = Regex("""https?://\S+|www\.\S+""", RegexOption.IGNORE_CASE)
-    private val promoKeywords = listOf(
-        "subscribe", "discord", "telegram", "instagram", "twitter", "tiktok",
-        "follow me", "link in bio", "sponsor", "discount", "promo code",
-        "use code", "join my", "mentorship", "course", "business inquiries",
-        "not financial advice", "disclaimer", "sign up", "free trial"
-    )
 
     private fun resolveYouTubeChannelId(handleOrId: String): String? {
         val clean = handleOrId.trim()
@@ -66,32 +72,62 @@ class FeedParser {
                 listOf(
                     "https://xcancel.com/$handle/rss",
                     "https://nitter.poast.org/$handle/rss",
-                    "https://nitter.privacydev.net/$handle/rss"
+                    "https://nitter.privacydev.net/$handle/rss",
+                    "https://nitter.net/$handle/rss"
                 )
             }
             else -> listOf(raw)
         }
     }
 
-    fun fetchAndParse(source: FeedSourceEntity): List<FeedEntryEntity> {
-        for (url in candidateUrls(source)) {
+    fun fetchAndParse(source: FeedSourceEntity): FeedFetchResult {
+        val urls = candidateUrls(source)
+        if (urls.isEmpty()) {
+            Log.w("SignalSync", "${source.name} [${source.type}] -> could not resolve URL")
+            return FeedFetchResult(emptyList(), null, "Could not resolve handle")
+        }
+
+        var lastCode: Int? = null
+        var lastError: String? = null
+
+        for (url in urls) {
             val request = Request.Builder()
                 .url(url)
-                .header("User-Agent", "Mozilla/5.0 (Linux; Android 14) SignalApp/1.2")
+                .header(
+                    "User-Agent",
+                    "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Mobile Safari/537.36"
+                )
+                .header("Accept", "application/rss+xml, application/atom+xml, application/xml, text/xml, */*")
                 .build()
 
-            val bodyText = runCatching {
+            val attempt = runCatching {
                 client.newCall(request).execute().use { response ->
-                    if (!response.isSuccessful) null else response.body?.string()
+                    lastCode = response.code
+                    if (!response.isSuccessful) {
+                        lastError = "HTTP ${response.code}"
+                        null
+                    } else {
+                        response.body?.string()
+                    }
                 }
+            }.onFailure { ex ->
+                lastError = ex.javaClass.simpleName
             }.getOrNull()
 
-            if (!bodyText.isNullOrBlank()) {
-                val parsed = runCatching { parseXml(bodyText, source) }.getOrDefault(emptyList())
-                if (parsed.isNotEmpty()) return parsed
+            if (!attempt.isNullOrBlank()) {
+                val parsed = runCatching { parseXml(attempt, source) }.getOrDefault(emptyList())
+                Log.d("SignalSync", "${source.name} [${source.type}] ($url) -> HTTP=$lastCode parsed=${parsed.size}")
+                if (parsed.isNotEmpty()) {
+                    return FeedFetchResult(parsed, lastCode, null)
+                } else {
+                    lastError = "Empty/unparseable RSS"
+                }
+            } else {
+                Log.w("SignalSync", "${source.name} [${source.type}] ($url) -> HTTP=$lastCode err=$lastError")
             }
         }
-        return emptyList()
+
+        return FeedFetchResult(emptyList(), lastCode, lastError ?: "Failed")
     }
 
     private fun parseXml(xml: String, source: FeedSourceEntity): List<FeedEntryEntity> {
@@ -136,7 +172,7 @@ class FeedParser {
                                 }
                             }
                         }
-                        "pubdate", "published", "updated" -> {
+                        "pubdate", "published", "updated", "dc:date" -> {
                             if (insideItem && pubDate.isBlank()) {
                                 pubDate = safeNextText(parser)
                             }
@@ -167,19 +203,13 @@ class FeedParser {
                                 else -> null
                             }
 
-                            val finalPreview = if (isYouTube) {
-                                cleanVideoDescription(description)
-                            } else {
-                                description
-                            }
-
                             entries += FeedEntryEntity(
                                 id = "${source.id}_${link.hashCode()}",
                                 sourceId = source.id,
                                 sourceName = source.name,
                                 category = source.category,
                                 headline = cleanHtml(title),
-                                preview = finalPreview,
+                                preview = if (isYouTube) "" else description,
                                 url = link.trim(),
                                 thumbnailUrl = resolvedThumb,
                                 publishedAt = parseTimestamp(pubDate)
@@ -191,22 +221,6 @@ class FeedParser {
             eventType = parser.next()
         }
         return entries
-    }
-
-    private fun cleanVideoDescription(raw: String): String {
-        if (raw.isBlank()) return ""
-        val keptLines = raw.lines()
-            .map { line -> urlRegex.replace(line, "").trim() }
-            .filter { line ->
-                if (line.length < 18) return@filter false
-                val lower = line.lowercase()
-                if (promoKeywords.any { lower.contains(it) }) return@filter false
-                if (line.startsWith("#") || line.startsWith("@")) return@filter false
-                if (Regex("""^\d{1,2}:\d{2}""").containsMatchIn(line)) return@filter false
-                true
-            }
-        val joined = keptLines.joinToString("\n").trim()
-        return if (joined.length < 24) "" else joined.take(2000)
     }
 
     private fun safeNextText(parser: XmlPullParser): String {
@@ -231,17 +245,43 @@ class FeedParser {
     }
 
     private fun parseTimestamp(dateStr: String): Long {
-        if (dateStr.isBlank()) return System.currentTimeMillis()
-        val formatters = listOf(
+        val clean = dateStr.trim()
+        if (clean.isBlank()) return 0L
+
+        val zonedFormatters = listOf(
             DateTimeFormatter.RFC_1123_DATE_TIME,
             DateTimeFormatter.ISO_OFFSET_DATE_TIME,
-            DateTimeFormatter.ISO_ZONED_DATE_TIME
+            DateTimeFormatter.ISO_ZONED_DATE_TIME,
+            DateTimeFormatterBuilder()
+                .parseCaseInsensitive()
+                .appendPattern("EEE, d MMM yyyy HH:mm:ss z")
+                .toFormatter(Locale.ENGLISH),
+            DateTimeFormatterBuilder()
+                .parseCaseInsensitive()
+                .appendPattern("EEE, d MMM yyyy HH:mm:ss Z")
+                .toFormatter(Locale.ENGLISH),
+            DateTimeFormatterBuilder()
+                .parseCaseInsensitive()
+                .appendPattern("d MMM yyyy HH:mm:ss Z")
+                .toFormatter(Locale.ENGLISH)
         )
-        for (fmt in formatters) {
+
+        for (fmt in zonedFormatters) {
             runCatching {
-                return ZonedDateTime.parse(dateStr.trim(), fmt).toInstant().toEpochMilli()
+                return ZonedDateTime.parse(clean, fmt).toInstant().toEpochMilli()
             }
         }
-        return System.currentTimeMillis()
+
+        runCatching { return Instant.parse(clean).toEpochMilli() }
+        runCatching {
+            return LocalDateTime.parse(clean, DateTimeFormatter.ISO_LOCAL_DATE_TIME)
+                .toInstant(ZoneOffset.UTC).toEpochMilli()
+        }
+        runCatching {
+            return LocalDate.parse(clean.take(10), DateTimeFormatter.ISO_LOCAL_DATE)
+                .atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+        }
+
+        return 0L // Undated items sort last
     }
 }
