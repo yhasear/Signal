@@ -37,6 +37,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.yasir.signal.ui.theme.SignalTheme
@@ -178,7 +179,9 @@ fun SignalPill(
         Text(
             text = text.uppercase(),
             style = MaterialTheme.typography.labelSmall,
-            color = accentColor
+            color = accentColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }
