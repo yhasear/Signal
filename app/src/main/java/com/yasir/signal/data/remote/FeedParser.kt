@@ -6,6 +6,7 @@ import com.yasir.signal.data.local.FeedEntryEntity
 import com.yasir.signal.data.local.FeedSourceEntity
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import org.json.JSONArray
 import org.json.JSONObject
 import org.xmlpull.v1.XmlPullParser
 import java.io.StringReader
@@ -27,8 +28,8 @@ data class FeedFetchResult(
 
 class FeedParser {
     private val client = OkHttpClient.Builder()
-        .connectTimeout(10, TimeUnit.SECONDS)
-        .readTimeout(12, TimeUnit.SECONDS)
+        .connectTimeout(12, TimeUnit.SECONDS)
+        .readTimeout(15, TimeUnit.SECONDS)
         .followRedirects(true)
         .build()
 
@@ -38,6 +39,9 @@ class FeedParser {
 
     private val browserUa =
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
+
+    @Volatile
+    private var syndicationBlockedUntilMs: Long = 0L
 
     private fun resolveYouTubeChannelId(handleOrId: String): String? {
         val clean = handleOrId.trim()
@@ -68,20 +72,37 @@ class FeedParser {
                 val resolvedId = resolveYouTubeChannelId(raw) ?: return emptyList()
                 val ucId = if (resolvedId.startsWith("UULF")) "UC" + resolvedId.removePrefix("UULF") else resolvedId
                 val uulfId = if (ucId.startsWith("UC")) "UULF" + ucId.removePrefix("UC") else ucId
-                // Try long-form UULF first, then fall back to standard channel feed
                 listOf(
                     "https://www.youtube.com/feeds/videos.xml?playlist_id=$uulfId",
                     "https://www.youtube.com/feeds/videos.xml?channel_id=$ucId"
                 )
             }
-            else -> listOf(raw)
+            else -> {
+                if (raw.equals("https://deepmind.google/blog/rss.xml", ignoreCase = true)) {
+                    listOf("https://deepmind.google/blog/feed/basic/", raw)
+                } else {
+                    listOf(raw)
+                }
+            }
         }
     }
 
     fun fetchAndParse(source: FeedSourceEntity): FeedFetchResult {
-        // 1. For X handles, use X's embed syndication endpoint directly (with 429 retry)
+        // 1. For X handles: try FxTwitter v2 API first, then fallback to X syndication
         if (source.type.equals("X", ignoreCase = true) || source.type.equals("X_MENTOR", ignoreCase = true)) {
-            return fetchXFromSyndication(source)
+            val fxResult = fetchXFromFxTwitter(source)
+            if (fxResult.entries.isNotEmpty()) {
+                return fxResult
+            }
+            // Don't waste calls on syndication if it recently returned 429
+            if (System.currentTimeMillis() > syndicationBlockedUntilMs) {
+                val syndicationResult = fetchXFromSyndication(source)
+                if (syndicationResult.entries.isNotEmpty()) {
+                    return syndicationResult
+                }
+                return if (fxResult.httpCode != null) fxResult else syndicationResult
+            }
+            return fxResult
         }
 
         // 2. Standard RSS / Atom / YouTube
@@ -131,6 +152,125 @@ class FeedParser {
         return FeedFetchResult(emptyList(), lastCode, lastError ?: "Failed")
     }
 
+    private fun fetchXFromFxTwitter(source: FeedSourceEntity): FeedFetchResult {
+        val handle = source.identifier.removePrefix("@").trim()
+        val candidateEndpoints = listOf(
+            "https://api.fxtwitter.com/2/profile/$handle/statuses?count=10&with_replies=1",
+            "https://api.fxtwitter.com/2/profile/$handle/statuses?count=10"
+        )
+
+        var lastCode: Int? = null
+        var lastError: String? = null
+
+        for (url in candidateEndpoints) {
+            val request = Request.Builder()
+                .url(url)
+                .header("User-Agent", "SignalApp/1.0 (+https://github.com)")
+                .header("Accept", "application/json")
+                .build()
+
+            var body: String? = null
+            for (attempt in 0..1) {
+                body = runCatching {
+                    client.newCall(request).execute().use { resp ->
+                        lastCode = resp.code
+                        if (resp.isSuccessful) resp.body?.string() else null
+                    }
+                }.onFailure { ex ->
+                    lastError = ex.javaClass.simpleName
+                }.getOrNull()
+
+                if (!body.isNullOrBlank()) break
+                if ((lastCode == 500 || lastCode == 502 || lastCode == 503) && attempt == 0) {
+                    runCatching { Thread.sleep(800L) }
+                } else {
+                    break
+                }
+            }
+
+            if (body.isNullOrBlank()) continue
+
+            val parsed = parseFxTwitterStatuses(body, source, handle)
+            Log.d("SignalSync", "${source.name} [FxTwitter] -> HTTP=$lastCode parsed=${parsed.size}")
+            if (parsed.isNotEmpty()) {
+                return FeedFetchResult(parsed, lastCode, null)
+            }
+        }
+
+        Log.w("SignalSync", "${source.name} [FxTwitter] -> HTTP=$lastCode err=$lastError")
+        return FeedFetchResult(emptyList(), lastCode, lastError ?: "FxTwitter empty")
+    }
+
+    private fun parseFxTwitterStatuses(
+        jsonBody: String,
+        source: FeedSourceEntity,
+        handle: String
+    ): List<FeedEntryEntity> {
+        return runCatching {
+            val root = JSONObject(jsonBody)
+            val arr: JSONArray = root.optJSONArray("results")
+                ?: root.optJSONArray("statuses")
+                ?: root.optJSONArray("tweets")
+                ?: return@runCatching emptyList()
+
+            val list = mutableListOf<FeedEntryEntity>()
+            for (i in 0 until arr.length()) {
+                if (list.size >= 10) break
+                val rawItem = arr.optJSONObject(i) ?: continue
+                val status = rawItem.optJSONObject("status")
+                    ?: rawItem.optJSONObject("tweet")
+                    ?: rawItem
+
+                // Skip reply-to-other-people clutter if possible, keep own posts/threads/reposts
+                val id = status.optString("id").ifBlank { status.optString("id_str") }
+                if (id.isBlank()) continue
+
+                val rawTextObj = status.optJSONObject("raw_text")
+                val fullText = status.optString("text")
+                    .ifBlank { rawTextObj?.optString("text") ?: "" }
+                    .ifBlank { status.optString("full_text") }
+                    .trim()
+                if (fullText.isBlank()) continue
+
+                val createdEpochSec = status.optLong("created_timestamp", 0L)
+                val timestamp = if (createdEpochSec > 0L) {
+                    createdEpochSec * 1000L
+                } else {
+                    val createdAt = status.optString("created_at")
+                    val twitterMs = parseTwitterDate(createdAt)
+                    if (twitterMs > 0L) twitterMs else parseTimestamp(createdAt)
+                }
+
+                val firstLine = fullText.lines()
+                    .firstOrNull { it.isNotBlank() }
+                    ?.take(120)
+                    ?: fullText.take(120)
+
+                val postUrl = status.optString("url")
+                    .ifBlank { "https://x.com/$handle/status/$id" }
+
+                val media = status.optJSONObject("media")
+                val mediaUrl = media?.optJSONArray("photos")?.optJSONObject(0)?.optString("url")?.takeIf { it.isNotBlank() }
+                    ?: media?.optJSONArray("videos")?.optJSONObject(0)?.optString("thumbnail_url")?.takeIf { it.isNotBlank() }
+                    ?: media?.optJSONArray("all")?.optJSONObject(0)?.optString("thumbnail_url")?.takeIf { it.isNotBlank() }
+                    ?: media?.optJSONArray("all")?.optJSONObject(0)?.optString("url")?.takeIf { it.isNotBlank() }
+
+                list += FeedEntryEntity(
+                    id = "${source.id}_$id",
+                    sourceId = source.id,
+                    sourceName = source.name,
+                    category = source.category,
+                    headline = firstLine,
+                    preview = fullText,
+                    url = postUrl,
+                    thumbnailUrl = mediaUrl,
+                    publishedAt = timestamp
+                )
+            }
+            list
+        }.getOrDefault(emptyList())
+    }
+
     private fun fetchXFromSyndication(source: FeedSourceEntity): FeedFetchResult {
         val handle = source.identifier.removePrefix("@").trim()
         val url = "https://syndication.twitter.com/srv/timeline-profile/screen-name/$handle"
@@ -141,23 +281,15 @@ class FeedParser {
             .build()
 
         var code: Int? = null
-        var html: String? = null
-
-        for (attempt in 0..1) {
-            html = runCatching {
-                client.newCall(request).execute().use { resp ->
-                    code = resp.code
-                    if (!resp.isSuccessful) null else resp.body?.string()
+        val html = runCatching {
+            client.newCall(request).execute().use { resp ->
+                code = resp.code
+                if (resp.code == 429) {
+                    syndicationBlockedUntilMs = System.currentTimeMillis() + 10 * 60 * 1000L
                 }
-            }.getOrNull()
-
-            if (!html.isNullOrBlank()) break
-            if (code == 429 && attempt == 0) {
-                runCatching { Thread.sleep(2000L) }
-            } else {
-                break
+                if (!resp.isSuccessful) null else resp.body?.string()
             }
-        }
+        }.getOrNull()
 
         if (html.isNullOrBlank()) {
             Log.w("SignalSync", "${source.name} [X-Syndication] -> HTTP=$code")
